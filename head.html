@@ -2302,7 +2302,6 @@ html[data-theme="dark"]{--mint-ink:#A9F3DF;--success-ink:#2DE1A8}
 .drnext{height:48px;min-height:48px;width:100%;font-weight:800;font-size:15px}
 
 /* ===== b126: مقاسات اللمس والنص — حد أدنى ١١px للنص و٤٤×٤٤ لكل زرار ===== */
-.nav button{font-size:11px !important}
 .spk,.cspk,.cspk2{min-width:44px !important;min-height:44px !important;width:44px !important;height:44px !important;display:inline-grid;place-items:center}
 .alink{display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
 .cw{font-size:11px !important}
@@ -2366,9 +2365,7 @@ html[data-theme="dark"] .md .seg button.on,html[data-theme="dark"] .md .seg > sp
 .gtile{min-height:60px;padding:8px;border-radius:var(--r-row);border:1px solid var(--line2);background:var(--surface);color:var(--ink);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;display:grid;place-items:center;text-align:center;line-height:1.3;word-break:break-word}
 .gtile.ar{background:var(--surface2)}
 .gtile.sel{border-color:var(--violet);background:var(--tint-violet);color:var(--on-violet)}
-.gtile.done{display:none;border-color:var(--tint-mint-line);background:var(--tint-mint);color:var(--on-mint);cursor:default}
-.gtile.bad{animation:gzShake .32s ease}
-@keyframes gzShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.gtile.done{opacity:.5;border-color:var(--tint-mint-line);background:var(--tint-mint);color:var(--on-mint);cursor:default}
 .gtile.bad{border-color:var(--tint-rose-line);background:var(--tint-rose);color:var(--on-rose)}
 .gtile.listen svg{width:22px;height:22px}
 .gzline{display:flex;justify-content:space-between;margin-top:10px}
@@ -2801,6 +2798,97 @@ html[data-theme="dark"] .md .seg button.on,html[data-theme="dark"] .md .seg > sp
 /* Phase 1: التاب النشط في الوضع الغامق — البنفسجي الغامق كان تحت 4.5 على البار الغامق، فبنفتح اللون شوية */
 html[data-theme="dark"] #nav button.on span,html[data-theme="dark"] #nav button.on svg{color:#B9A9FF!important}
 
+/* ===== b793: الوضع الغامق لمكوّنات ui + مقاس نص الشريط ١٢px ===== */
+html[data-theme="dark"]{
+  --ui-bg:#080B18;
+  --ui-card:rgba(255,255,255,.055);
+  --ui-line:rgba(255,255,255,.10);
+  --ui-ink:#F2F5FF;
+  --ui-muted:#A6ADC6;
+  --ui-violet:#8B7CFF;
+  --ui-violet-2:#9A8BFF;
+  --ui-violet-soft:rgba(139,124,255,.18);
+  --ui-violet-line:rgba(139,124,255,.30);
+  --ui-mint-soft:rgba(45,225,168,.16); --ui-amber-soft:rgba(255,194,75,.16);
+}
+
+html[data-theme="dark"] .a2,html[data-theme="dark"] .a2w,html[data-theme="dark"] .md{
+  --ink:#F2F5FF; --ink2:#B9C2E0; --ink3:#949CB8; --ink4:#8B93AD; --muted:#A6ADC6;
+  --paper:#080B18; --card:rgba(255,255,255,.055); --surface:rgba(255,255,255,.055); --surface2:rgba(255,255,255,.09);
+  --sunken:rgba(255,255,255,.08); --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.18); --track:rgba(255,255,255,.09);
+  --tint-violet:rgba(139,124,255,.18); --tint-mint:rgba(45,225,168,.14); --tint-amber:rgba(255,194,75,.16); --danger-soft:rgba(255,92,122,.16);
+  --violet:#8B7CFF; --violet-d:#9A8BFF; --mint:#2DE1A8; --amber:#FFC24B; --rose:#FF7382; --info:#6BA8FF; --success:#2DE1A8;
+  --shadow:0 10px 24px -18px rgba(0,0,0,.75);
+  --on-amber:#FFD98A; --on-mint:#7CF0CB; --on-rose:#FFB3BC; --on-violet:#CFC7FF; --amber-ink:#FFD98A; --mint-ink:#7CF0CB; --accent-ink:#FFD98A;
+}
+html[data-theme="dark"] #app .ui,html[data-theme="dark"] #app,html[data-theme="dark"] .ui{background:var(--ui-bg)!important;color:var(--ui-ink)!important}
+html[data-theme="dark"] #nav,html[data-theme="dark"] .nav{background:var(--ui-bg)!important;border-top:1px solid var(--ui-line)!important;box-shadow:none!important}
+html[data-theme="dark"] .nav .inner{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html[data-theme="dark"] .nav button,html[data-theme="dark"] #nav button{color:var(--ui-muted)!important}
+html[data-theme="dark"] #nav button.on,html[data-theme="dark"] .nav button.on{color:#B9A9FF!important;background:rgba(139,124,255,.16)!important;box-shadow:none!important}
+html[data-theme="dark"] #nav button.on span,html[data-theme="dark"] #nav button.on svg,html[data-theme="dark"] .nav button.on span,html[data-theme="dark"] .nav button.on svg{color:#B9A9FF!important;stroke:#B9A9FF!important}
+html[data-theme="dark"] #app .ui .wseg>div,html[data-theme="dark"] .wseg>div{background:rgba(255,255,255,.08)!important}
+html[data-theme="dark"] #app .ui .wseg button{color:var(--ui-muted)!important}
+html[data-theme="dark"] #app .ui .wseg button.on,html[data-theme="dark"] #app .ui .wseg button[aria-pressed="true"]{background:var(--ui-violet)!important;color:#fff!important}
+
+html[data-theme="dark"] #app .ui .wsearch,html[data-theme="dark"] #app .ui .dictin,html[data-theme="dark"] .dictin{background:var(--ui-card)!important;border-color:var(--ui-line)!important;color:var(--ui-ink)!important}
+html[data-theme="dark"] .tile .chip-mini,html[data-theme="dark"] #app .ui .tile b.chip-mini{background:rgba(45,225,168,.16)!important;color:#7CF0CB!important}
+html[data-theme="dark"] .a2 .note{background:rgba(255,194,75,.14)!important;border-color:rgba(255,194,75,.28)!important;color:#FFD98A!important}
+html[data-theme="dark"] .a2 .bkrow{background:var(--ui-card)!important;color:var(--ui-muted)!important;border-color:var(--ui-line)!important}
+html[data-theme="dark"] #app .ui .wrow2:nth-child(4n+3) .wimg{background:rgba(45,225,168,.16)!important}
+
+html[data-theme="dark"] .a2 .heat i:not(.l1):not(.l2):not(.l3):not(.l4){background:rgba(255,255,255,.09)!important}
+html[data-theme="dark"] .a2 .heat i.l1{background:rgba(139,124,255,.28)!important}
+html[data-theme="dark"] .a2 .heat i.l2{background:rgba(139,124,255,.45)!important}
+html[data-theme="dark"] .a2 .heat i.l3{background:rgba(139,124,255,.65)!important}
+html[data-theme="dark"] .a2 .heat i.l4{background:#8B7CFF!important}
+html[data-theme="dark"] .a2 .note .ico{background:rgba(255,194,75,.18)!important;color:#FFD98A!important}
+html[data-theme="dark"] .md .cell{background:rgba(255,255,255,.09)!important}
+html[data-theme="dark"] .a2 .note b,html[data-theme="dark"] .a2 .note span{color:#FFD98A!important}
+html[data-theme="dark"] .brand{color:#B9A9FF!important}
+html[data-theme="dark"] .btn-soft,html[data-theme="dark"] #app .btn-soft{background:rgba(255,194,75,.16)!important;color:#FFD98A!important}
+html[data-theme="dark"] .btn-white,html[data-theme="dark"] #app .btn-white{background:var(--ui-violet)!important;color:#fff!important}
+/* مقاس نص الشريط: ١٢px (كان ١١px بقاعدة !important) */
+.nav button{font-size:12px !important}
+html[data-theme="dark"] .opt{background:var(--ui-card)!important}
+html[data-theme="dark"] .md .btn.white{background:var(--ui-card)!important}
+html[data-theme="dark"] .md .bar.on-dark > i{background:var(--ui-card)!important}
+html[data-theme="dark"] .md .toggle:after{background:var(--ui-card)!important}
+html[data-theme="dark"] .md .toggle.off:after{background:var(--ui-card)!important}
+html[data-theme="dark"] .md .mode .sw.white{background:var(--ui-card)!important}
+html[data-theme="dark"] .md .opt::before{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .streak{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .btn-white{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .tico{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .btn-soft{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .tile .ico{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .tab.on{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .hd h1{color:#F2F5FF!important}
+html[data-theme="dark"] .a2 .lvl{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .stat b{color:#F2F5FF!important}
+html[data-theme="dark"] .a2 .days-head b{color:#F2F5FF!important}
+html[data-theme="dark"] .a2 .skrow .ico{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .skrow .nm{color:#F2F5FF!important}
+html[data-theme="dark"] .a2 .bchip{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2 .insight > b{color:#F2F5FF!important}
+html[data-theme="dark"] .a2 .insight p b{color:#F2F5FF!important}
+html[data-theme="dark"] .a2 .tbody b{color:#F2F5FF!important}
+html[data-theme="dark"] .a2w .sect .st{color:#F2F5FF!important}
+html[data-theme="dark"] .a2w .card{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2w .dictin,html[data-theme="dark"] .a2w .svsearch input{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2w .wchip{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2w .tile,html[data-theme="dark"] .a2w .wcard2{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2w .wname{color:#F2F5FF!important}
+html[data-theme="dark"] .a2w .card .wico{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2w .card .kbd b{color:#F2F5FF!important}
+html[data-theme="dark"] .a2w input[type="text"],html[data-theme="dark"] .a2w input[type="search"],html[data-theme="dark"] .a2w textarea{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2w .gopt,html[data-theme="dark"] .a2w .qopt,html[data-theme="dark"] .a2w .opt{background:var(--ui-card)!important}
+html[data-theme="dark"] .a2w .h1,html[data-theme="dark"] .a2w .h3,html[data-theme="dark"] .a2w .st{color:#F2F5FF!important}
+html[data-theme="dark"] .a2w .stat b{color:#F2F5FF!important}
+html[data-theme="dark"] #app .ui .cgrid .card::after{background:var(--ui-card)!important}
+html[data-theme="dark"] #app .ui .pcard-ring i{background:var(--ui-card)!important}
+html[data-theme="dark"] #app .ui .wseg>div{background:var(--ui-card)!important}
+
 /* b504: الثيم الغامق يمشي على توكنز الهوية كمان — الشاشات اللي بتقرا --ui-* كانت بتفضل فاتحة */
 html[data-theme="dark"]{
   --ui-bg:#0F0E1A; --ui-card:#191829; --ui-ink:#F2F1FA; --ui-muted:#A9A5C0;
@@ -2828,6 +2916,11 @@ html[data-theme="dark"] #app .ui,html[data-theme="dark"] #app .ui .screen{backgr
 .bres-n{font-size:20px;font-weight:800}
 .bres-list{margin:10px 0 0;padding-inline-start:18px}
 .bres-list li{font-size:14px;line-height:1.9;color:var(--ink2)}
+
+/* b504: الزوج الصح في المطابقة يختفي واللوحة تترتب */
+.gtile.done{display:none}
+.gtile.bad{animation:gzShake .32s ease}
+@keyframes gzShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 </style>
 </head>
 <body>
