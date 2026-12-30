@@ -4207,7 +4207,13 @@ function afterAuth() {
     const other = Object.keys(S.words || {}).length;
     resetForNewAccount();
     try { S.owner = uid; save(); } catch (e) { failNote('تسجيل الدخول', e); }
-    CloudSync.syncNow().then(() => CloudSync.pull(CloudAuth.session())).then(() => { render(); toast('الجهاز كان فيه بيانات حساب تاني (' + fmt(other) + ' كلمة) — محفوظة كنسخة احتياطية، وحسابك جاي من السحابة'); }).catch(() => render());
+    /* b517: حساب جديد على جهاز نضيف مايشوفش توست «الجهاز كان فيه بيانات حساب تاني».
+       التوست بيظهر بس لما يكون فيه بيانات حقيقية (كلمات/دفتر/XP) — مش لمجرد إن فيه تاريخ خطة. */
+    const _realLocal = other > 0 || (typeof bookCount === 'function' ? bookCount() : 0) > 0 || Number(S.xp || 0) > 0;
+    CloudSync.syncNow().then(() => CloudSync.pull(CloudAuth.session())).then(() => {
+      render();
+      if (_realLocal) toast('الجهاز كان فيه بيانات حساب تاني (' + fmt(other) + ' كلمة) — محفوظة كنسخة احتياطية، وحسابك جاي من السحابة');
+    }).catch(() => render());
     return;
   }
   /* صاحب البيانات مجهول (كل اللي كتبوا قبل ٥٫٢٨٣) وفيه بيانات على الجهاز:
@@ -4296,6 +4302,8 @@ function render() {
   renderCore();
   /* b483: توحيد الحاوية — كلاس الهوية الواحد على شاشات الدفعة الأولى (مش نسخة لكل شاشة) */
   try { idUnify(); } catch (e) {}
+  /* b517: تنضيف تحية المدرّب على النص النهائي — بعد الرندر وقبل ما المستخدم يقرا */
+  try { if (route && route.name === 'talk') talkGreetGuard(); } catch (e) {}
   try { idAria(); } catch (e) {}
   try { syncNavH(); } catch (e) {}
   /* b423: فيه مشغّل فيديو في الصفحة → شغّل الـAPI */
@@ -17875,6 +17883,38 @@ function fixA1Tokens() {
     }
   } catch (e) {}
 }
+/* b517: تنضيف حيّ لفقاعات المدرّب — أي تحديث للنص بعد الرندر (streaming أو تحديث تاني)
+   بيمر على talkStripGreet. المراقب بيتثبت مرة واحدة على حاوية المحادثة. */
+function talkGreetGuard() {
+  try {
+    if (typeof MutationObserver === 'undefined') return 0;
+    const box = document.querySelector('.talkscreen');
+    if (!box) return 0;
+    if (window.__tgBox === box && window.__tgObs) return 0;
+    if (window.__tgObs) { try { window.__tgObs.disconnect(); } catch (e0) {} }
+    window.__tgBox = box;
+    let busy = false;
+    const pass = () => {
+      if (busy) return;
+      busy = true;
+      try {
+        box.querySelectorAll('[data-tbub]').forEach((el) => {
+          const cur = String(el.textContent || '');
+          const fix = talkStripGreet(cur);
+          if (fix && fix !== cur) el.textContent = fix;
+        });
+      } catch (e1) {}
+      busy = false;
+    };
+    const obs = new MutationObserver(() => { try { pass(); } catch (e2) {} });
+    obs.observe(box, { childList: true, subtree: true, characterData: true });
+    window.__tgObs = obs;
+    pass();
+    /* شبكة أمان: ٣ تمريرات بعد الرندر (الرد بيتكمل خلال ثانية–ثانيتين) */
+    [400, 1200, 2600].forEach((ms) => setTimeout(pass, ms));
+    return 1;
+  } catch (e) { return 0; }
+}
 function talkWatchdog() {
   try {
     if (!TALK || !TALK.busy) return;
@@ -20406,6 +20446,8 @@ function chatSkinHtml(n, c) {
      اتحط فوق كل حاجة. الكارت بيظهر بس لما ميكونش في محادثة بعديه (يعني الترحيب). */
   const _dupLast = !!(c.lastA && c.msgs && c.msgs.length);
   const teacherLine = _dupLast ? '' : (teacherSay || teacherAsk);
+  /* b517: تنضيف التحية على النص النهائي في كارت المدرّب (المسار اللي بيتعرض فعلًا) */
+  const teacherClean = teacherLine ? talkStripGreet(teacherLine) : '';
   const _arScope = (c.lastA && c.lastA.arScope === 'ask') ? 'ask' : 'say';
   /* b488: العربي مخفي افتراضيًا — بيتعرض بس لو المستخدم داس «ترجم» */
   let _arOne = ((c.lastA && c.lastA.arShow && String(c.lastA.arHidden || c.lastA.ar || '').trim()) || (c.greet && c.greetArShow && String(c.greet.ar || '').trim()) || '').trim();
@@ -20414,7 +20456,7 @@ function chatSkinHtml(n, c) {
   const arSay = (_arOne && _arScope === 'say') ? _arOne : '';
   const arAsk = ((_arOne && _arScope === 'ask') ? _arOne : '') || ((c.lastA && c.lastA.arShow) ? String(c.lastA.arAskHidden || c.lastA.arAsk || '').trim() : '');
   const arText = arSay || arAsk;
-  const askHtml = (teacherAsk && teacherSay) ? `<div class="ten" dir="ltr" style="margin-top:6px;color:var(--violet)">${escH(teacherAsk)}</div>` : '';
+  const askHtml = (teacherAsk && teacherSay && !TALK_GREET_RX.test(String(teacherAsk).trim())) ? `<div class="ten" data-tbub="1" dir="ltr" style="margin-top:6px;color:var(--violet)">${escH(talkStripGreet(teacherAsk))}</div>` : '';
   const back = c.back;
   const avatar = avChip('A1', 32, true);
   const micRound = (h) => `<button data-callmic="1" style="width:${h}px;height:${h}px;border-radius:50%;background:var(--violet);color:#fff;border:0;display:grid;place-items:center;box-shadow:0 14px 28px -16px rgba(91,52,232,.9);font-family:inherit;flex:none" aria-label="اتكلم">${ico('mic', Math.round(h * 0.36))}</button>`;
@@ -20434,7 +20476,7 @@ function chatSkinHtml(n, c) {
       <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding:4px 0 10px;${(TALK.msgs || []).length ? '' : 'justify-content:center'}">
         <div style="display:flex;align-items:center;gap:8px">${avatar}<div><b style="font-size:14px;display:block">المدرّس</b><span style="font-size:14px;color:var(--muted);font-weight:700;unicode-bidi:isolate">A1 · ${escH(String(t.en || t.ar || ''))}</span></div></div>
         ${(teacherLine || arText) ? `<div class="tbub">
-          ${teacherLine ? `<div class="ten" dir="ltr">${escH(teacherLine)}</div>` : ''}
+          ${teacherClean ? `<div class="ten" data-tbub="1" dir="ltr">${escH(teacherClean)}</div>` : ''}
           ${arSay ? `<div class="tar" dir="rtl">${escH(arSay)}</div>` : ''}
           ${askHtml}
           ${arAsk ? `<div class="tar" dir="rtl">${escH(arAsk)}</div>` : ''}
@@ -20747,10 +20789,12 @@ function screenTalk() {
   /* ===== ج · فقاعات زي الواتس: المستخدم يمين والمدرّب شمال، والإدخال تحت ===== */
   /* b516: التنضيف بيتم وقت العرض كمان — مش وقت بناء الرد بس.
      الرد الأول في الجلسة بيتبني بمسار تاني فكان بيفلت من التنظيف. */
+  /* b517: مراقب على فقاعات المدرّب — الرد بيتحدّث بعد الرندر (streaming/تحديث)،
+     فالتنضيف لازم يطبّق على النص النهائي مش على أول رسم. */
   const waRow = (m) => m.role === 'user'
     ? `<div style="display:flex;justify-content:flex-start"><div style="background:var(--violet);color:#fff;border-radius:var(--r-row) var(--r-row) 4px var(--r-row);padding:9px 13px;max-width:76%"><span class="en" dir="ltr" style="font-size:14px;font-weight:700">${escH(m.content)}</span></div></div>`
     : `<div style="display:flex;justify-content:flex-end"><div style="background:var(--surface);border:1px solid var(--line);border-radius:var(--r-row) var(--r-row) var(--r-row) 4px;padding:9px 13px;max-width:80%">
-        <span class="en" dir="ltr" style="display:block;font-size:14.5px;font-weight:800">${escH(talkStripGreet(m.say || m.content || ''))}</span>
+        <span class="en" data-tbub="1" dir="ltr" style="display:block;font-size:14.5px;font-weight:800">${escH(talkStripGreet(m.say || m.content || ''))}</span>
         ${(m.ask && !TALK_GREET_RX.test(String(m.ask).trim())) ? `<span class="en" dir="ltr" style="display:block;font-size:13.5px;font-weight:700;margin-top:4px;color:var(--violet)">${escH(talkStripGreet(m.ask))}</span>` : ''}
       </div></div>`;
   return `<div class="screen talkscreen" style="min-height:calc(100vh - 118px);display:flex;flex-direction:column;padding-bottom:calc(var(--navh,75px) + 12px)">
@@ -21454,10 +21498,10 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.803';
+const APP_VER = '5.804';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
-const BUILD_SHA = '246a9fd8';
+const BUILD_SHA = '812cd1e2';
 /* ---------- render ---------- */
 function hashOf(r) {
   if (r.name === 'home') return '#/';
