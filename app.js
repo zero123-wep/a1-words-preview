@@ -4191,6 +4191,9 @@ function resetForNewAccount() {
     try { S.owner = currentUid() || ''; } catch (e) { failNote('تصفير الحساب', e); }
     try { invalidateStudyCache(); } catch (e) {}
     save();
+    /* b515: الثيم كان بيفضل على وضع الجهاز القديم بعد إنشاء حساب — الإعدادات بتقول «فاتح»
+       والشاشة غامقة. بنعيد تطبيق الثيم من البروفايل الجديد على طول. */
+    try { applyTheme(); } catch (e) { failNote('الثيم', e); }
     return true;
   } catch (e) { return false; }
 }
@@ -17657,17 +17660,17 @@ function talkGreet(t) {
    العدّاد القديم كان بياخد لقطة وقت الدخول، فماكانش بيتحرك مع الكلام. */
 function talkFreeWords() {
   try {
+    /* b515: العدّاد = الكلمات الإنجليزية المختلفة اللي المستخدم كتبها في المحادثة الحرة بس.
+       مش رصيده المتعلم، ومش تكرار — بيبدأ من صفر ويزيد بكلامه هو. */
     const seen = {};
-    Object.keys(S.words || {}).forEach((k) => { seen[String(k)] = 1; });
     ((typeof TALK !== 'undefined' && TALK && TALK.msgs) || []).forEach((m) => {
       if (!m || m.role !== 'user') return;
-      /* b514: كل كلمة إنجليزي بتتعد — مفيش استثناء ولا فلتر طول */
       String(m.content || '').toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).forEach((w) => {
-        if (w) { seen['t:' + w] = 1; seen['n:' + w + ':' + Object.keys(seen).length] = 1; }
+        if (w) seen[w] = 1;
       });
     });
     return Object.keys(seen).length;
-  } catch (e) { return Object.keys(S.words || {}).length; }
+  } catch (e) { return 0; }
 }
 function talkWordsOf(t) {
   const raw = String((t && (t.words || t.en)) || '');
@@ -18500,6 +18503,9 @@ function talkSend() {
     /* b93: حراسة العرض — ممنوع فقاعة تنتهي في نص جملة، مهما كان مصدر النص */
     if (_tpl.fb) { try { _tpl.fb = talkNoAr(talkPastRewrite(txt, _tpl.fb)); } catch (e) {} }
     if (_tpl.q) { try { _tpl.q = talkNoAr(_tpl.q); } catch (e) {} }
+    /* b515: تحية عامة ملزوقة في آخر الرد بتتشال — رد واحد طبيعي بدل ردّين */
+    try { if (_tpl.fb) _tpl.fb = talkStripGreet(_tpl.fb); } catch (e) {}
+    try { if (_tpl.q && TALK_GREET_RX.test(String(_tpl.q).trim())) _tpl.q = ''; } catch (e) {}
     if (_tpl.fb && !aiTailOk(_tpl.fb)) _tpl.fb = aiTrimToSentence(_tpl.fb).replace(/\s*…\s*$/, '');
     /* b496: لو الفلتر شال كل حاجة، مفيش فقاعة فاضية — سطر محايد قصير */
     if (!String(_tpl.fb || '').trim() && (_tpl.q || '')) _tpl.fb = 'Okay.';
@@ -18818,6 +18824,27 @@ function talkTurn(raw, said) {
 }
 /* b56: أي حرف عربي في رد المدرب بيشيله — والقوالب الافتراضية إنجليزي */
 const TALK_Q = ['What did you do today?', 'Where do you live?', 'What do you like to eat?', 'Who is with you now?', 'What time do you wake up?', 'Do you like coffee?', 'What is your favourite day?', 'How do you go to work?'];
+/* b515: تحية/سؤال عام ملزوق في آخر الرد («Hi! What would you like to ask?») بيتشال.
+   الشرط: يكون جملة لوحدها، ومفيهوش أي تصحيح أو تقييم لكلام المستخدم، وفيه رد حقيقي قبلها. */
+const TALK_GREET_RX = /^(hi|hello|hey|greetings|good (morning|afternoon|evening)|what would you like to (ask|talk about|say)|what do you want to (ask|talk about)|how can i help( you)?|what can i help( you)? with|how may i help( you)?)\b/i;
+function talkStripGreet(t) {
+  try {
+    const s = String(t == null ? '' : t).trim();
+    if (!s) return s;
+    const sents = s.match(/[^.!?]+[.!?]*/g) || [s];
+    if (sents.length < 2) return s;
+    const keep = sents.slice();
+    let cut = 0;
+    for (let i = keep.length - 1; i > 0 && cut < 2; i--) {
+      const one = String(keep[i] || '').trim();
+      if (!one) { keep.pop(); continue; }
+      if (TALK_GREET_RX.test(one)) { keep.splice(i, 1); cut++; continue; }
+      break;
+    }
+    const out = keep.join(' ').replace(/\s+/g, ' ').trim();
+    return out || s;
+  } catch (e) { return String(t == null ? '' : t); }
+}
 function talkNoAr(s) {
   return String(s == null ? '' : s).replace(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 }
@@ -21425,7 +21452,7 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.801';
+const APP_VER = '5.802';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
 const BUILD_SHA = '__BUILD_SHA__';
