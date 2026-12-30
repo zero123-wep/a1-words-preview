@@ -255,8 +255,13 @@ function gzOrder(pool) {
 function gzTeach() {
   if (Object.keys(S.words || {}).length >= 8) return [];
   /* b504: كان بيسحب «أول ٤ كلمات مش متشافة» من البنك — غير كلمات الجولة نفسها.
-     دلوقتي بيعلم أول ٤ كلمات اللي الجولة هتبدأ بيهم بالظبط */
-  return gzPool().slice(0, 4);
+     b511: التعليم = أول ٤ كروت في اللوحة بنفس الترتيب، ومفيش فلتر على S.words
+     (الفلتر القديم كان بيعلم كلمات المستخدم عارفها من بره الجولة). */
+  return gzTeachFrom(gzOrder(gzPool()));
+}
+/* أول ٤ كروت في الجولة — نفس الترتيب اللي اللوحة هتبدأ بيه */
+function gzTeachFrom(pool) {
+  try { return (pool || []).slice(0, 4); } catch (e) { return []; }
 }
 /* ---------- مشتتات: من نفس الوحدة الأول، وبعدها من البنك، ومن غير تكرار معنى ---------- */
 function gzKey(ar) {
@@ -317,7 +322,7 @@ function gzHub() {
         <div class="sub">نفس كلماتك، بشكل لعبة — واللي بتغلط فيه بيرجعلك في المراجعة</div>
       </div></div>
       <div class="row" style="gap:8px">
-        ${S.streak > 1 ? `<span class="chip amber">${cnt(S.streak, 'day')} ورا بعض</span>` : ''}
+        ${(typeof liveStreak === 'function' ? liveStreak() : S.streak) > 1 ? `<span class="chip amber">${cnt(liveStreak(), 'day')} ورا بعض</span>` : ''}
         <span class="chip">${fmt(S.xp)} نقطة</span>
       </div>
     </div>
@@ -463,7 +468,10 @@ function gzStart(k) {
   gzStop();
   const pool = gzOrder(gzPool());
   const mode = (S.gmode === 'type' || S.gmode === 'listen' || S.gmode === 'tap') ? S.gmode : 'tap';
-  GZ = { rid: (GZ_SEQ = (GZ_SEQ || 0) + 1), k, pool, i: 0, score: 0, ok: 0, bad: 0, combo: 0, bestCombo: 0, t0: Date.now(), teach: gzTeach(), teachDone: 0, over: false, mode: mode };
+  GZ = { rid: (GZ_SEQ = (GZ_SEQ || 0) + 1), k, pool, i: 0, score: 0, ok: 0, bad: 0, combo: 0, bestCombo: 0, t0: Date.now(), teach: [], teachDone: 0, over: false, mode: mode };
+  /* b510: التعليم السريع بنفس كلمات الجولة (نفس الترتيب) مش من بنك تاني */
+  /* b511: teachAll = نفس أول ٤ كروت اللوحة، واللوحة بتبدأ بيهم بالحرف */
+  try { GZ.teachAll = (Object.keys(S.words || {}).length < 8) ? gzTeachFrom(GZ.pool) : []; GZ.teach = GZ.teachAll.slice(); } catch (e) { GZ.teachAll = []; GZ.teach = []; }
   if (GZ.teach.length) { gzTeachStep(); return; }
   gzBegin();
 }
@@ -550,6 +558,12 @@ function gzMatchTick() {
   const mm = Math.floor(s / 60), ss = s % 60;
   const pts = document.getElementById('gzpts');
   if (pts) pts.textContent = fmt(GZ.score) + ' نقطة';
+  /* b511: عدّاد الأزواج كان بيتحسب من متغيّر وقت بناء اللوحة — بقى من الـDOM نفسه */
+  const pr = document.getElementById('gzpairs');
+  if (pr) {
+    const left = Math.floor(document.querySelectorAll('.gtile:not(.done)').length / 2);
+    pr.textContent = left ? (fmt(left) + ' أزواج فاضلة') : 'اللوحة خلصت';
+  }
   gzHud(`<span class="kbd">${GZ.b + 1} من ${fmt(GZ_MATCH.boards)}</span><span class="gzclock" dir="ltr">${arDigits(mm + ':' + (ss < 10 ? '0' + ss : ss))}</span><span class="kbd">${fmt(GZ.score)} نقطة</span>`);
 }
 /* b504: معاني طويلة زي «التجزئة (البيع بالتجزئة)» كانت بتكسر كارت المطابقة —
@@ -558,7 +572,8 @@ function gzShortAr(t) {
   let s = String(t || '').trim();
   const k = s.indexOf('(');
   if (k > 0) s = s.slice(0, k).trim();
-  if (s.length > 20) { const w = s.split('\s+'); s = w.slice(0, 2).join(' '); }
+  /* b511: كان `split('\s+')` نص عادي مش regex — فالتقصير ماكانش بيشتغل أصلًا */
+  if (s.length > 20) { const w = s.split(/\s+/).filter(Boolean); s = w.slice(0, 2).join(' '); }
   return s || String(t || '');
 }
 function gzMatchBoard() {
@@ -567,6 +582,18 @@ function gzMatchBoard() {
   /* b388: كان ممكن كلمتين بنفس المعنى العربي («مساء الخير») يقعوا في نفس اللوحة */
   const usedAr = {};
   const arKey = (w) => String((w && w.ar) || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/\s+/g, ' ').trim();
+  /* b511: أول لوحة بعد التعليم بتبدأ بكلمات التعليم نفسها بنفس الترتيب —
+     مفيش لوحة بتعلّم كلمات وبعدها تلعب بغيرها */
+  if (GZ.b === 0 && Array.isArray(GZ.teachAll) && GZ.teachAll.length) {
+    GZ.teachAll.forEach((w) => {
+      if (!w || words.length >= GZ_MATCH.pairs) return;
+      if (used[w.id]) return;
+      const ak = arKey(w);
+      if (ak && usedAr[ak]) return;
+      used[w.id] = 1; if (ak) usedAr[ak] = 1;
+      words.push(w);
+    });
+  }
   let guard = 0;
   while (words.length < GZ_MATCH.pairs && guard++ < 200) {
     const w = gzNext();
@@ -597,7 +624,7 @@ function gzMatchBoard() {
         ? `<button class="gtile en listen" data-gztile="${i}" data-gzlisten="${i}" aria-label="اسمع الخيار ${i + 1}">${IC.vol}</button>`
         : `<button class="gtile ${t.side}" data-gztile="${i}" ${t.side === 'en' ? 'dir="ltr"' : ''}>${escH(t.text)}</button>`).join('')}
     </div>
-    <div class="gzline"><span class="kbd">${fmt(words.length)} أزواج في اللوحة</span><span class="kbd" id="gzpts">${fmt(GZ.score)} نقطة</span></div>
+    <div class="gzline"><span class="kbd" id="gzpairs">${fmt(words.length)} أزواج في اللوحة</span><span class="kbd" id="gzpts">${fmt(GZ.score)} نقطة</span></div>
   </div>`);
   if (!box) return;
   GZ.tiles = tiles;
@@ -661,13 +688,25 @@ function gzMatchTap(btn) {
   if (!GZ.failed[en.id]) { GZ.failed[en.id] = 1; gzBad(en, 'recall', '', 'إيه معنى «' + ISO(en.en || '') + '»؟'); }
   GZ.sel = null;
   /* b504: مفيش تغذية راجعة كانت للغلط — بقت كلمة «غلط» على الشاشة */
-  try { toast('غلط'); } catch (e) {}
+  /* b511: البادج جوه الكارت اللي دُست عليه — التوست كان بيطلع بعيد عن مكان الدوس */
+  const gzBadge = (el) => {
+    try {
+      if (!el) return;
+      const x = document.createElement('span');
+      x.className = 'gtbad';
+      x.textContent = 'غلط';
+      el.appendChild(x);
+    } catch (e) {}
+  };
+  gzBadge(btn);
+  if (sb && sb !== btn) gzBadge(sb);
   GZ_LOCK = true;
   setTimeout(() => {
     GZ_LOCK = false;
     if (!GZ || GZ.over) return;
     document.querySelectorAll('.gtile.bad').forEach((x) => x.classList.remove('bad'));
-  }, 420);
+    document.querySelectorAll('.gtbad').forEach((x) => { if (x.parentNode) x.parentNode.removeChild(x); });
+  }, 700);
   gzMatchTick();
 }
 
