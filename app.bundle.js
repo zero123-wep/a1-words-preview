@@ -1130,8 +1130,27 @@ function bookCredit(id) {
     return !S.mistakes[id];   /* true = خرجت من الدفتر */
   } catch (e) { return false; }
 }
+/* b506: عدّاد نتيجة الحلقة — صح/غلط لكل حلقة، عشان شاشة النتيجة تقرا منه */
+function blScore(ok, q) {
+  try {
+    if (!route || route.name !== 'bl' || !route.id) return;
+    const id = route.id;
+    S.blp = S.blp || {};
+    const r = S.blp[id] || { p: 0, d: 0, at: 0 };
+    if (ok) r.ok = (r.ok || 0) + 1;
+    else {
+      r.bad = (r.bad || 0) + 1;
+      r.badQ = (r.badQ || []).slice(0, 19);
+      const t = String(q || '').trim();
+      if (t && r.badQ.indexOf(t) < 0) r.badQ.push(t);
+    }
+    S.blp[id] = r;
+    save();
+  } catch (e) { failNote('عدّاد نتيجة الحلقة', e); }
+}
 function grade(id, g, req, kind, said, q, extra) {
   invalidateStudyCache();   /* b94 */
+  try { blScore(g >= 2, q || ''); } catch (e) {}
   const k = kind || 'recall';
   if (g >= 2) { const _st = applyWord(id, req ? 'recall' : k, true); try { bookCredit(id); } catch (e) {} return _st; }
   /* أي غلطة على كلمة بتتسجل في دفتر الأخطاء من هنا — مكان واحد لكل المسارات
@@ -1451,7 +1470,7 @@ const P = {
   chev: '<path d="M15 6l-6 6 6 6"/>',
   chevL: '<path d="M9 6l6 6-6 6"/>',
   playL: '<path d="M18 4L4 12l14 8z"/>',
-  book: '<path d="M12 6.6C10.4 5.3 8.4 4.7 5.6 4.7H4v13.1h1.6c2.8 0 4.8.6 6.4 1.9 1.6-1.3 3.6-1.9 6.4-1.9H20V4.7h-1.6c-2.8 0-4.8.6-6.4 1.9z"/><path d="M12 6.6v13.1"/>',
+  book: '<path d="M3 5.4h5.4c1.1 0 2 .4 2.6 1.1.6-.7 1.5-1.1 2.6-1.1H21v12.1h-5.4c-1.1 0-2 .4-2.6 1.1-.6-.7-1.5-1.1-2.6-1.1H3z"/><path d="M12 6.5v12.2"/>',
   briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7"/><path d="M3 12h18"/>',
   plane: '<path d="M10.5 3.5 12 2l1.5 1.5L13 9l6 3.5V15l-6-1.5L12.5 19 14 20.5V22l-2-1-2 1v-1.5L11.5 19 11 13.5 5 15v-2.5L11 9z"/>',
   cart: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 10.2A2 2 0 0 0 9.4 16H18"/><path d="M7 7h13l-1.6 7"/>',
@@ -1609,6 +1628,9 @@ document.addEventListener('click', (e) => {
     } catch (e2) {}
     const _dnx = String(b.dataset.bldnext || '');
     if (_dnx) { goPath('bl/' + _dnx); return; }
+    /* b506: «خلّص» في شاشة النتيجة بيرجّع للمهارة مش للرئيسية */
+    const _ckc = String(b.dataset.bldcourse || '');
+    if (_ckc) { goPath('course/' + _ckc); return; }
     go('home');
     return;
   }
@@ -3096,19 +3118,34 @@ function screenWords() {
   const zeroHtml = wm === 'book' ? zeroWordsCardsHtml(zeroWordsGroups()) : '';
   let list = [];
   try { list = zeroWordList() || []; } catch (e) { list = []; }
-  const rows = list.map((w) => {
+  /* b504: ١٬١٨٣ كلمة أبجدي في قايمة واحدة كانت بتغرق المستخدم — بقوا مجموعات بدروس/وحدات */
+  const rowOf = (w) => {
     let img = '';
     try { img = zImgOf(w.ep || w.book || '', w.en) || ''; } catch (e) { img = ''; }
     return `<button type="button" class="wrow2" data-word="${escH(w.id)}">
       <span class="wimg">${img ? `<img src="${escH(img)}" alt="" loading="lazy" decoding="async">` : `<b class="wlt" dir="ltr">${escH(String(w.en || '').trim().charAt(0).toUpperCase())}</b>`}</span>
       <span class="wtx"><b class="wen" dir="ltr">${escH(w.en)}</b><span class="war">${escH(w.ar)}</span></span>
     </button>`;
-  }).join('');
+  };
+  const groups = [];
+  const gIndex = {};
+  list.forEach((w) => {
+    const key = String(w.ta || w.t || '').trim() || 'كلمات عامة';
+    if (gIndex[key] == null) { gIndex[key] = groups.length; groups.push({ key: key, items: [] }); }
+    groups[gIndex[key]].items.push(w);
+  });
+  /* b505: جوه كل موضوع الترتيب بترتيب التعلم (id البنك) مش A→Z */
+  groups.forEach((g) => g.items.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)));
+  const rows = groups.map((g) => `<div class="wgrp"><div class="wgrp-h"><b>${escH(g.key)}</b><span class="kbd">${fmt(g.items.length)} كلمة</span></div>${g.items.map(rowOf).join('')}</div>`).join('');
   return `<div class="screen a2w ui">
     <h1 class="idh1">الكلمات</h1>
     <div class="wseg">${seg}</div>
     <span class="wsearchwrap"><input id="wSearch" class="dictin wsearch" type="search" dir="auto" autocomplete="off" placeholder="ابحث عن كلمة بالإنجليزية أو العربية…" aria-label="ابحث في الكلمات"><span class="wsearchico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></span></span>
     <div id="wRes" hidden></div>
+    <div class="wstart" data-hideonsearch="1">
+      <div class="wstart-tx"><b>ابدأ من هنا</b><span>كلمات وحدتك الحالية — مش الـ${fmtLat(WORDS.length)} كلهم مرة واحدة</span></div>
+      <button class="btn primary" data-udrill="word:${nextUnit() ? nextUnit().n : 1}">ابدأ</button>
+    </div>
     <div id="wGrid" class="wlist">${rows}</div>
     <div class="w3tools" data-hideonsearch="1" hidden>${zeroHtml}</div>
   </div>`;
@@ -6522,7 +6559,8 @@ const SKMETA = {
 };
 /* أيقونات ناقصة في خريطة P (كانت بتطلع دايرة فاضية) */
 if (typeof P === 'object') {
-  P.book = '<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>';
+  /* b504: الكتاب كان مستطيل مقفول — على ١٨px بيقرا مربع فاضي. بقى كتاب مفتوح */
+  P.book = '<path d="M3 5.4h5.4c1.1 0 2 .4 2.6 1.1.6-.7 1.5-1.1 2.6-1.1H21v12.1h-5.4c-1.1 0-2 .4-2.6 1.1-.6-.7-1.5-1.1-2.6-1.1H3z"/><path d="M12 6.5v12.2"/>';
   P.play = '<path d="M6 4l14 8-14 8z"/>';
   /* أيقونات كانت مستخدمة في الكود ومش موجودة في الخريطة — كانت بتطلع دايرة فاضية */
   P.plus = '<path d="M12 5v14"/><path d="M5 12h14"/>';
@@ -8721,7 +8759,7 @@ function videoPlayer(v) {
   if (isBunny) {
     const base = 'https://' + BUNNY.hostname + '/' + v.videoId;
     const app = base + '/play_720p.mp4';
-    return `<button class="vwrap vposter" data-vplay="bunny" data-vsrc="${escH(app)}" data-vkind="video" aria-label="شغّل الفيديو">
+    return `<button class="vwrap vposter" data-vplay="bunny" data-vsrc="${escH(app)}" data-vkind="video" data-vopen="${escH(app)}" aria-label="شغّل الفيديو">
       <img src="${base}/thumbnail.jpg" alt="" loading="eager" decoding="async" onerror="this.style.display='none';this.parentNode.classList.add('noimg')">
       <span class="vplay"><i>${ico('play', 24)}</i></span>
     </button>`;
@@ -8736,7 +8774,7 @@ function videoPlayer(v) {
   /* b439: غلاف ١٦:٩ — maxres ثم mq ثم hq بـcontain (مفيش شرائط ولا قص) */
   const poster = 'https://i.ytimg.com/vi/' + vid + '/maxresdefault.jpg';
   const app = 'https://youtu.be/' + vid + (v.segmentStartSec != null ? ('?t=' + v.segmentStartSec) : '');
-  return `<button class="vwrap vposter" data-vplay="yt" data-vsrc="${escH(src)}" data-vkind="iframe" aria-label="شغّل الفيديو">
+  return `<button class="vwrap vposter" data-vplay="yt" data-vsrc="${escH(src)}" data-vkind="iframe" data-vopen="${escH(app)}" aria-label="شغّل الفيديو">
       <img src="${poster}" alt="" loading="eager" decoding="async" data-ytimg="${escH(vid)}" onerror="a1CoverFallback(this)">
       <span class="vplay"><i>${ico('play', 24)}</i></span>
     </button>
@@ -8772,6 +8810,36 @@ function videoPlayInline(btn) {
     el.allowFullscreen = true;
     wrap.appendChild(el);
   }
+  /* b504: سبينر لحد ما الفيديو يفتح، ورسالة فشل + لينك «افتح في تاب جديد» لو الـembed نفسه وقع */
+  const openUrl = btn.getAttribute('data-vopen') || '';
+  const load = document.createElement('div');
+  load.className = 'vload';
+  load.innerHTML = '<span class="spin"></span>';
+  wrap.appendChild(load);
+  const fail = () => {
+    if (!wrap.isConnected) return;
+    const f = document.createElement('div');
+    f.className = 'vfall';
+    f.textContent = 'الفيديو مش بيفتح جوه الدرس.';
+    if (openUrl) {
+      const a = document.createElement('a');
+      a.href = openUrl; a.target = '_blank'; a.rel = 'noopener';
+      a.className = 'alink'; a.style.cssText = 'display:inline-block;margin-top:8px;font-size:14px';
+      a.textContent = 'افتح في تاب جديد';
+      f.appendChild(document.createElement('br'));
+      f.appendChild(a);
+    }
+    wrap.innerHTML = '';
+    wrap.appendChild(f);
+  };
+  const okLoad = () => { if (load.parentNode) load.remove(); };
+  const media = wrap.querySelector('iframe, video');
+  if (media) {
+    media.addEventListener('load', okLoad);
+    media.addEventListener('loadedmetadata', okLoad);
+    media.addEventListener('error', fail);
+  } else { okLoad(); }
+  setTimeout(() => { if (load.isConnected && wrap.isConnected) { try { okLoad(); } catch (e) {} } }, 9000);
   btn.parentNode.replaceChild(wrap, btn);
 }
 function screenSkillExplain(k, id) {
@@ -13777,6 +13845,8 @@ function bookPanels(id) {
     out.length = 0;
     keep.forEach((p) => out.push(p));
     if (review.length) out.push({ kind: 'review', title_ar: 'مراجعة الحلقة', parts: review });
+    /* b506: آخر خطوة = شاشة نتيجة الحلقة */
+    out.push({ kind: 'result', title_ar: 'نتيجة الحلقة' });
   }
   /* b305: القصة قبل التمارين دايمًا — الطالب محتاج يقدر يقراها قبل ما يجاوب */
   const _firstEx = out.findIndex((p) => p.kind === 'exercise');
@@ -14407,7 +14477,20 @@ function screenBookLesson(id, at) {
   /* رقم قسم التمرين: ترتيب أقسام exercise في الكتاب */
   const exN = (() => { let c = -1; for (let k = 0; k <= i; k++) if (panels[k].kind === 'exercise') c++; return c; })();
   /* b285: مفيش توليد جمل — الكلمة من غير جملة في الكتاب تتعرض بمعناها بس */
-  const body = p.kind === 'review'
+  const body = p.kind === 'result' ? (() => {
+    const r = (typeof blRec === 'function' ? blRec(id) : null) || {};
+    const okN = Number(r.ok) || 0, badN = Number(r.bad) || 0, tot = okN + badN;
+    const bads = Array.isArray(r.badQ) ? r.badQ : [];
+    const pct = tot ? Math.round((okN / tot) * 100) : 0;
+    return `<div class="bres">
+      <div class="bres-n"><span class="en">${fmt(okN)}</span> من <span class="en">${fmt(tot)}</span> صح</div>
+      <div class="bar" style="margin-top:10px"><i style="width:${pct}%"></i></div>
+      <p class="sub" style="margin-top:10px">${tot ? (badN ? ('غلطت في ' + fmt(badN) + ' — دول اللي محتاجين مراجعة:') : 'مفيش ولا غلطة في الحلقة دي.') : 'لسه ما جاوبتش على حاجة في الحلقة دي.'}</p>
+      ${bads.length ? '<ul class="bres-list">' + bads.map((t) => '<li>' + escH(t) + '</li>').join('') + '</ul>' : ''}
+      <p class="bnote" style="margin-top:10px">اللي غلطت فيه اتحفظ في دفتر الأخطاء، وهيرجعلك في المراجعة.</p>
+    </div>`;
+  })()
+    : p.kind === 'review'
     ? (p.parts || []).map((part) => {
         const inner = bookPanelBody(L, part, exN, id);
         if (!inner) return '';
@@ -14472,9 +14555,11 @@ function screenBookLesson(id, at) {
       ${i >= panels.length - 1
         ? (vidGate('bl', id).locked
           ? `<button class="bbtn primary" disabled aria-disabled="true" data-vgate="1" title="اتفرّج على الفيديو الأول">خلصت</button>`
+          : (p.kind === 'result'
+          ? `<button class="bbtn primary" data-bldone="${escH(id)}" data-bldcourse="${escH(String(L.course_key || L.course || ''))}">خلّص</button>`
           : (_nextId
           ? `<button class="bbtn primary" data-bldone="${escH(id)}" data-bldnext="${escH(_nextId)}">خلصت — الحلقة الجاية</button>`
-          : `<button class="bbtn primary" data-bldone="${escH(id)}">خلصت — رجوع للرئيسية</button>`))
+          : `<button class="bbtn primary" data-bldone="${escH(id)}">خلصت — رجوع للرئيسية</button>`)))
         : (vidGate('bl', id).locked
           ? `<button class="bbtn primary" disabled aria-disabled="true" data-vgate="1" title="اتفرّج على الفيديو الأول">التالي</button>`
           : `<button class="bbtn primary" data-blgo="${i + 1}">التالي</button>`)}
@@ -17165,6 +17250,8 @@ function talkSaveMsgs() {
 }
 function talkRestoreMsgs(T) {
   try {
+    /* b503: المحادثة الحرة مساحة مستقلة — مفيش استرجاع رسايل من جلسة قديمة */
+    if (T && T.t && T.t.free) return false;
     const all = JSON.parse(localStorage.getItem(TALK_SAVE_KEY) || '{}') || {};
     const r = all[talkSaveKeyOf(T && T.t)];
     if (r && Array.isArray(r.msgs) && r.msgs.length) {
@@ -18028,7 +18115,13 @@ function talkSend() {
     _mine.to = setTimeout(() => {
       if (!TALK || done || _mine.doneReply) return;
       _mine.pending = false; _mine.failed = true;
+      /* b503: محاولة تانية تلقائية قبل ما نقول «مش متاح» */
+      if (!TALK._retried && typeof talkSend === 'function' && TALK.msgs && TALK.msgs.length) {
+        TALK._retried = 1;
+        setTimeout(() => { try { const last = TALK.msgs.filter((m) => m.role === 'user').slice(-1)[0]; if (last && last.content) { TALK.typed = String(last.content); talkSend(); } } catch (e) {} }, 1200);
+      } else {
       TALK.err = 'المدرب مش متاح دلوقتي — جرّب تاني';
+      }
       TALK.pending = Math.max(0, (TALK.pending || 0) - 1);
       TALK.busy = TALK.pending > 0;
       render();
@@ -21130,10 +21223,10 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.795';
+const APP_VER = '5.796';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
-const BUILD_SHA = '5bb7d74f';
+const BUILD_SHA = 'b525f6d5';
 /* ---------- render ---------- */
 function hashOf(r) {
   if (r.name === 'home') return '#/';
@@ -22902,7 +22995,7 @@ function screenHome() {
   var gIds = bookCourseLessons('grammar') || [];
   var gDone = gIds.filter(function(id){ return blDone(id); }).length;
   var skills =
-    tile({ ic:'book', nm:'مفردات', mt: wMaster ? (fmt(wMaster) + ' كلمة متقنة من ' + fmt(WORDS.length)) : ('لسه ما بدأتش · ' + fmt(WORDS.length) + ' كلمة'), act: wStarted ? 'كمّل' : 'ابدأ', attr:'data-go="words"' })
+    tile({ ic:'book', nm:'مفردات', mt: wMaster ? (fmt(wMaster) + ' كلمة متقنة من ' + fmt(WORDS.length)) : ('لسه ما بدأتش · ' + fmt(WORDS.length) + ' كلمة'), act: 'ابدأ', attr:'data-go="words"' })
   + tile({ ic:'layers', cls:'mint', nm:'قواعد', mt: gDone ? (fmt(gDone) + ' دروس من ' + fmt(gIds.length)) : ('لسه ما بدأتش · ' + fmt(gIds.length) + ' درس'), act: gDone ? 'كمّل' : 'ابدأ', attr:'data-go="course/grammar"' })
   + tile({ ic:'vol', cls:'amber', nm:'استماع', mt:'جمل بتتقال بسرعة طبيعية', act:'ابدأ', attr:'data-go="course/reading"' })
   + tile({ ic:'book', cls:'sky', nm:'قراءة', mt:'نصوص قصيرة على مستواك', act:'ابدأ', attr:'data-go="course/reading"' })
@@ -22926,7 +23019,7 @@ function screenHome() {
   + '<div class="hero2-tx"><div class="hero2-n">' + fmt(doneT) + ' من ' + fmt(goal) + ' كلمة</div>'
   + '<div class="hero2-s">' + (left ? ('فاضل ' + cnt(left,'word') + ' على هدف النهاردة') : 'خلصت هدف النهاردة') + '</div></div>'
   + '</section>'
-  + '<button class="uirow" data-go="progress"><span class="uirow-ic">' + ico('chart', 18) + '</span>'
+  + '<button class="uirow" data-unit="' + (u ? u.n : 1) + '"><span class="uirow-ic">' + ico('book', 18) + '</span>'
   + '<span class="uirow-tx"><b>خطة A1</b><span class="s1">' + (u ? escH(String(u.title||'')) : 'خطة A1 جاهزة') + '</span><span class="s2">' + (unitsDone ? (cnt(unitsDone,'unit') + ' خلصت من ' + fmt(unitsTotal)) : (fmt(unitsTotal) + ' وحدة · لسه ما بدأتش')) + '</span>'
   + (planPct > 0 ? '<span class="uirow-bar"><i style="width:' + planPct + '%"></i></span>' : '') + '</span>'
   + '<span class="uirow-chev">' + ico('chev', 16) + '</span></button>'
@@ -24268,8 +24361,9 @@ function gzOrder(pool) {
 /* كلمات محتاجة تعليم سريع قبل الجولة (أقل من ٨ كلمات مبدوءة) */
 function gzTeach() {
   if (Object.keys(S.words || {}).length >= 8) return [];
-  const pool = gzPool();
-  return pool.filter((w) => !S.words[w.id]).slice(0, 4);
+  /* b504: كان بيسحب «أول ٤ كلمات مش متشافة» من البنك — غير كلمات الجولة نفسها.
+     دلوقتي بيعلم أول ٤ كلمات اللي الجولة هتبدأ بيهم بالظبط */
+  return gzPool().slice(0, 4);
 }
 /* ---------- مشتتات: من نفس الوحدة الأول، وبعدها من البنك، ومن غير تكرار معنى ---------- */
 function gzKey(ar) {
@@ -24330,7 +24424,7 @@ function gzHub() {
         <div class="sub">نفس كلماتك، بشكل لعبة — واللي بتغلط فيه بيرجعلك في المراجعة</div>
       </div></div>
       <div class="row" style="gap:8px">
-        ${S.streak ? `<span class="chip amber">${fmt(S.streak)} يوم</span>` : ''}
+        ${S.streak > 1 ? `<span class="chip amber">${cnt(S.streak, 'day')} ورا بعض</span>` : ''}
         <span class="chip">${fmt(S.xp)} نقطة</span>
       </div>
     </div>
@@ -24565,6 +24659,15 @@ function gzMatchTick() {
   if (pts) pts.textContent = fmt(GZ.score) + ' نقطة';
   gzHud(`<span class="kbd">${GZ.b + 1} من ${fmt(GZ_MATCH.boards)}</span><span class="gzclock" dir="ltr">${arDigits(mm + ':' + (ss < 10 ? '0' + ss : ss))}</span><span class="kbd">${fmt(GZ.score)} نقطة</span>`);
 }
+/* b504: معاني طويلة زي «التجزئة (البيع بالتجزئة)» كانت بتكسر كارت المطابقة —
+   الكارت بيعرض أول المعنى بس، والتفاصيل الكاملة بتفضل في كارت الكلمة */
+function gzShortAr(t) {
+  let s = String(t || '').trim();
+  const k = s.indexOf('(');
+  if (k > 0) s = s.slice(0, k).trim();
+  if (s.length > 20) { const w = s.split('\s+'); s = w.slice(0, 2).join(' '); }
+  return s || String(t || '');
+}
 function gzMatchBoard() {
   const words = [];
   const used = {};
@@ -24591,7 +24694,7 @@ function gzMatchBoard() {
   words.forEach((w, wi) => {
     const lis = listenAll || (GZ.mode === 'tap' && wi === words.length - 1);
     tiles.push({ id: w.id, side: 'en', text: w.en, w, listen: lis });
-    tiles.push({ id: w.id, side: 'ar', text: w.ar, w });
+    tiles.push({ id: w.id, side: 'ar', text: gzShortAr(w.ar), w });
   });
   shuffle(tiles);
   const box = gzBody(`<div class="gzq">
@@ -24664,6 +24767,8 @@ function gzMatchTap(btn) {
   const en = enTile.w;
   if (!GZ.failed[en.id]) { GZ.failed[en.id] = 1; gzBad(en, 'recall', '', 'إيه معنى «' + ISO(en.en || '') + '»؟'); }
   GZ.sel = null;
+  /* b504: مفيش تغذية راجعة كانت للغلط — بقت كلمة «غلط» على الشاشة */
+  try { toast('غلط'); } catch (e) {}
   GZ_LOCK = true;
   setTimeout(() => {
     GZ_LOCK = false;

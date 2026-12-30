@@ -254,8 +254,9 @@ function gzOrder(pool) {
 /* كلمات محتاجة تعليم سريع قبل الجولة (أقل من ٨ كلمات مبدوءة) */
 function gzTeach() {
   if (Object.keys(S.words || {}).length >= 8) return [];
-  const pool = gzPool();
-  return pool.filter((w) => !S.words[w.id]).slice(0, 4);
+  /* b504: كان بيسحب «أول ٤ كلمات مش متشافة» من البنك — غير كلمات الجولة نفسها.
+     دلوقتي بيعلم أول ٤ كلمات اللي الجولة هتبدأ بيهم بالظبط */
+  return gzPool().slice(0, 4);
 }
 /* ---------- مشتتات: من نفس الوحدة الأول، وبعدها من البنك، ومن غير تكرار معنى ---------- */
 function gzKey(ar) {
@@ -316,7 +317,7 @@ function gzHub() {
         <div class="sub">نفس كلماتك، بشكل لعبة — واللي بتغلط فيه بيرجعلك في المراجعة</div>
       </div></div>
       <div class="row" style="gap:8px">
-        ${S.streak ? `<span class="chip amber">${fmt(S.streak)} يوم</span>` : ''}
+        ${S.streak > 1 ? `<span class="chip amber">${cnt(S.streak, 'day')} ورا بعض</span>` : ''}
         <span class="chip">${fmt(S.xp)} نقطة</span>
       </div>
     </div>
@@ -551,6 +552,15 @@ function gzMatchTick() {
   if (pts) pts.textContent = fmt(GZ.score) + ' نقطة';
   gzHud(`<span class="kbd">${GZ.b + 1} من ${fmt(GZ_MATCH.boards)}</span><span class="gzclock" dir="ltr">${arDigits(mm + ':' + (ss < 10 ? '0' + ss : ss))}</span><span class="kbd">${fmt(GZ.score)} نقطة</span>`);
 }
+/* b504: معاني طويلة زي «التجزئة (البيع بالتجزئة)» كانت بتكسر كارت المطابقة —
+   الكارت بيعرض أول المعنى بس، والتفاصيل الكاملة بتفضل في كارت الكلمة */
+function gzShortAr(t) {
+  let s = String(t || '').trim();
+  const k = s.indexOf('(');
+  if (k > 0) s = s.slice(0, k).trim();
+  if (s.length > 20) { const w = s.split('\s+'); s = w.slice(0, 2).join(' '); }
+  return s || String(t || '');
+}
 function gzMatchBoard() {
   const words = [];
   const used = {};
@@ -577,7 +587,7 @@ function gzMatchBoard() {
   words.forEach((w, wi) => {
     const lis = listenAll || (GZ.mode === 'tap' && wi === words.length - 1);
     tiles.push({ id: w.id, side: 'en', text: w.en, w, listen: lis });
-    tiles.push({ id: w.id, side: 'ar', text: w.ar, w });
+    tiles.push({ id: w.id, side: 'ar', text: gzShortAr(w.ar), w });
   });
   shuffle(tiles);
   const box = gzBody(`<div class="gzq">
@@ -650,6 +660,8 @@ function gzMatchTap(btn) {
   const en = enTile.w;
   if (!GZ.failed[en.id]) { GZ.failed[en.id] = 1; gzBad(en, 'recall', '', 'إيه معنى «' + ISO(en.en || '') + '»؟'); }
   GZ.sel = null;
+  /* b504: مفيش تغذية راجعة كانت للغلط — بقت كلمة «غلط» على الشاشة */
+  try { toast('غلط'); } catch (e) {}
   GZ_LOCK = true;
   setTimeout(() => {
     GZ_LOCK = false;
