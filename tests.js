@@ -3633,7 +3633,7 @@ check('b76-ع: برومبت المحادثة الحرة بالحرف (REPLY/ASK)
   const at = src.indexOf('const AI_FREE_SYS = ');
   const line = src.slice(at, src.indexOf('\n', at));
   const S = JSON.parse(line.slice(line.indexOf('=') + 1).trim().replace(/;$/, ''));
-  assert(S.length === 2339, 'طول البرومبت ' + S.length + ' مش 2335');
+  assert(S.length === 2343, 'طول البرومبت ' + S.length + ' مش 2335');
   assert(/OUTPUT FORMAT — exactly two lines/.test(S), 'صيغة المخرَج مش موجودة');
   assert(S.indexOf('Never explain grammar. Never say "the correct form is". The correction is shown separately') >= 0, 'قاعدة منع شرح القواعد مش في برومبت المحادثة');
   assert(S.indexOf('say "a lot of", never "much"') >= 0 >= 0, 'قاعدة a lot of مش في برومبت المحادثة');
@@ -7504,7 +7504,7 @@ check('b520/٥: كل مسارات الكتابة المتأخرة بتعدي ع�
   const afb = a.slice(af, af + 2600);
   assert(/talkCleanOut\(/.test(afb), 'السؤال المتأخر مش بيمر على التنضيف');
   assert(/talkCleanOut\(/.test(a.slice(a.indexOf('turn.ask = lastQ') - 400, a.indexOf('turn.ask = lastQ') + 400)) || /_tc = talkCleanOut/.test(a), 'turn normalize مش بيمر على التنضيف');
-  assert(/const _askClean = teacherAsk \? talkStripGreet/.test(a), 'askHtml لسه بيرمي السطر');
+  assert(/const _askClean = teacherAsk \? talkAskRender/.test(a), 'askHtml لسه بيرمي السطر');
   return '٣ مسارات + كارت المدرّب';
 });
 
@@ -7603,4 +7603,44 @@ check('b521/٢: talkAskFill بيعيد المحاولة مرة وبعدها سؤ
   assert(/talkCleanOut\(\{ say: m\.say \|\| m\.content \|\| '', ask: q \}\)/.test(body), 'التنضيف مش على المسار المتأخر');
   assert(/\.catch\(\(\) => \{ if \(!attempt\)/.test(body), 'الفشل الشبكي مش بيعمل retry');
   return 'retry ×1 + backup';
+});
+
+/* ================= b522: السؤال العام مايترسمش — تنفيذ فعلي ================= */
+check('b522/١ (تنفيذ): «What would you like to ask?» بيرجع فاضي', () => {
+  const ctx = runFn('app.js', 'const TALK_GREET_RX =', 'function talkNoAr(');
+  assert(ctx.talkStripGreet('What would you like to ask?') === '', 'talkStripGreet مش فاضي');
+  assert(ctx.talkCleanOut({ ask: 'What would you like to ask?' }).ask === '', 'talkCleanOut مش فاضي');
+  return 'فاضي في الاتنين';
+});
+
+check('b522/٢ (تنفيذ): «Hello! What is your name?» بيفضل سؤال حقيقي', () => {
+  const ctx = runFn('app.js', 'const TALK_GREET_RX =', 'function talkNoAr(');
+  const q = ctx.talkCleanOut({ ask: 'Hello! What is your name?' }).ask;
+  assert(q && q !== 'Hello!', 'التحية عدّت كسؤال: ' + JSON.stringify(q));
+  assert(/what is your name\?/i.test(q), 'السؤال الحقيقي اترمى: ' + q);
+  return q;
+});
+
+check('b522/٣ (تنفيذ): حارس العرض talkAskRender — فاضي أو بديل من البنك، مفيش نص متألّف', () => {
+  const TALK = { asked: [], t: { en: 'football' } };
+  const ctx = runFn('app.js', 'const TALK_GREET_RX =', 'function talkNoAr(', {
+    TALK: TALK, render: () => {}, talkFreshAsk: () => 'What do you do at the weekend?', talkQCap: (x, n) => String(x || '').trim()
+  });
+  assert(ctx.talkAskRender('') === '', 'سؤال فاضي المفروض مايرجعش نص');
+  const fixed = ctx.talkAskRender('What would you like to ask?');
+  assert(fixed && /weekend/i.test(fixed), 'السؤال العام مش اتبدل بسؤال من البنك: ' + fixed);
+  assert(/what is your name\?/i.test(ctx.talkAskRender('Hello! What is your name?')), 'السؤال الحقيقي اتشال');
+  assert(ctx.talkSayRender('Hi!') === '', 'تحية لوحدها لسه بتترسم');
+  return 'بديل من talkFreshAsk';
+});
+
+check('b522/٤: البرومبت اتغيّر بالبدل ولسه جزئين', () => {
+  const a = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const at = a.indexOf('const AI_FREE_SYS = ');
+  const line = a.slice(at, a.indexOf('\n', at));
+  const S = JSON.parse(line.slice(line.indexOf('=') + 1).trim().replace(/;$/, ''));
+  assert(/Never greet him or ask what he would like to talk about\./.test(S), 'سطر منع التحية مش في AI_FREE_SYS');
+  assert(!/Never say you are ready to help or here to practise\./.test(S), 'السطر القديم لسه موجود');
+  assert(/never a greeting/.test(a), 'AI_TALK_SYS مش متغيّر');
+  return S.length + ' حرف';
 });

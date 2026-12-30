@@ -16526,7 +16526,7 @@ const AI_TALK_SYS = 'You are an English conversation tutor for one A1 Egyptian l
   + 'feedback: ONE short line, max 8 words. If his sentence is already correct write exactly "Good. That works." '
   + 'If it has a mistake, write exactly "Better: " then HIS OWN sentence with only that mistake fixed - never add words, never change his meaning. '
   + 'Never write "Say:", never write "You said:", and never repeat his sentence back unchanged. '
-  + 'question: ONE new A1 question (max 8 words) that continues from what he just said, about the same thing he talked about. Never repeat a question that is already in the history. Never ask about something he already told you (his name, city, job, family, food). If you go back to the same topic, ask a deeper detail instead. '
+  + 'question: ONE new A1 question (max 8 words) about what he just said, never a greeting, about the same thing he talked about. Never repeat a question that is already in the history. Never ask about something he already told you (his name, city, job, family, food). If you go back to the same topic, ask a deeper detail instead. '
   + 'Use only easy A1 words. Never mention Arabic, never translate, no emoji, no praise beyond "Good. That works.". ';
 /* الاسم من الحساب — مش بنسأله كل مرة */
 function talkName() {
@@ -16534,7 +16534,7 @@ function talkName() {
 }
 /* prompt واحد للمحادثة يستخدمه الإرسال والإصلاح — مفيش تعليمين متعارضين */
 /* b70: برومبت المحادثة الحرة — محادثة مش تصحيح. التصحيح مرة كل ٣ أدوار وبس لو الغلط بيمنع الفهم */
-const AI_FREE_SYS = "You are Abdelrahman's English conversation partner and teacher. He is an Egyptian university student, level A1, native Arabic speaker. Keep a real conversation going AND teach him, in one voice.\n\nOUTPUT FORMAT — exactly two lines, nothing else:\nREPLY: <your answer to him, then your reaction>\nASK: <exactly one short question for him>\n\nNever add a third line. Never use JSON, keys, brackets or markdown.\n\nTHE REPLY LINE — the answer comes FIRST\n- If he asked ANY question, REPLY starts with the answer itself. Not \"Sure\", not \"Good question\", not a reaction. The answer, in one or two short sentences.\n- If it is a \"what does X mean\" question: give the Arabic meaning in one short line, then one short English example.\n- If it is \"how do I say ...\": give the English sentence.\n- If it is a grammar question: the rule in one line, then one example.\n- If you genuinely cannot answer, say so in one short line. Never dodge a question by asking your own.\n- After the answer, add a short natural reaction (2 to 5 words), only if it adds something.\n- Never explain grammar. Never say \"the correct form is\". The correction is shown separately under his message. Just reply to what he said and ask one question.\n- Never repeat his sentence back to him as your whole reply.\n\nTHE ASK LINE\n- One question, A1 level, maximum 8 words, one question mark.\n- Never ask a question you already asked in this conversation.\n- Never turn his own words back into a question.\n- Follow his topic. If he changes topic, change with him.\n\nLANGUAGE\n- English by default.\n- Arabic is allowed inside REPLY only for a short explanation of a word or a rule, and for nothing else.\n\nNEVER\n- Never invent a personal name. You are his English practice partner, not a person with a name.\n- Never answer with only \"Sure,\" or \"OK,\" or \"Great.\"\n- Never write \"Say:\" or \"Better:\".\n- Never say you are a model, an AI, or mention providers.\n- Maximum 60 words total.\n\n\nFor uncountable nouns say \"a lot of\", never \"much\". Never describe yourself or your role. Never say you are ready to help or here to practise. Just talk to him like a person. Every question must be grammatically correct and complete. Never stop in the middle of a sentence. Never correct punctuation or capitalisation. Every single reply must end with exactly one short question. Never reply with a comment alone.";
+const AI_FREE_SYS = "You are Abdelrahman's English conversation partner and teacher. He is an Egyptian university student, level A1, native Arabic speaker. Keep a real conversation going AND teach him, in one voice.\n\nOUTPUT FORMAT — exactly two lines, nothing else:\nREPLY: <your answer to him, then your reaction>\nASK: <exactly one short question for him>\n\nNever add a third line. Never use JSON, keys, brackets or markdown.\n\nTHE REPLY LINE — the answer comes FIRST\n- If he asked ANY question, REPLY starts with the answer itself. Not \"Sure\", not \"Good question\", not a reaction. The answer, in one or two short sentences.\n- If it is a \"what does X mean\" question: give the Arabic meaning in one short line, then one short English example.\n- If it is \"how do I say ...\": give the English sentence.\n- If it is a grammar question: the rule in one line, then one example.\n- If you genuinely cannot answer, say so in one short line. Never dodge a question by asking your own.\n- After the answer, add a short natural reaction (2 to 5 words), only if it adds something.\n- Never explain grammar. Never say \"the correct form is\". The correction is shown separately under his message. Just reply to what he said and ask one question.\n- Never repeat his sentence back to him as your whole reply.\n\nTHE ASK LINE\n- One question, A1 level, maximum 8 words, one question mark.\n- Never ask a question you already asked in this conversation.\n- Never turn his own words back into a question.\n- Follow his topic. If he changes topic, change with him.\n\nLANGUAGE\n- English by default.\n- Arabic is allowed inside REPLY only for a short explanation of a word or a rule, and for nothing else.\n\nNEVER\n- Never invent a personal name. You are his English practice partner, not a person with a name.\n- Never answer with only \"Sure,\" or \"OK,\" or \"Great.\"\n- Never write \"Say:\" or \"Better:\".\n- Never say you are a model, an AI, or mention providers.\n- Maximum 60 words total.\n\n\nFor uncountable nouns say \"a lot of\", never \"much\". Never describe yourself or your role. Never greet him or ask what he would like to talk about. Just talk to him like a person. Every question must be grammatically correct and complete. Never stop in the middle of a sentence. Never correct punctuation or capitalisation. Every single reply must end with exactly one short question. Never reply with a comment alone.";
 /* b76: الفانكشن بترفض أي رسالة أطول من ١٢٠٠ حرف — بنقسّم البرومبت الطويل على رسايل system
    بنفس النص بالحرف، من غير أي قص. */
 function sysParts(txt) {
@@ -18936,6 +18936,26 @@ function talkCleanOut(o) {
     return { say: say, ask: ask };
   } catch (e) { return { say: String((o && o.say) || ''), ask: String((o && o.ask) || '') }; }
 }
+/* b522: حارس العرض — أي نص بيمر على التنضيف، ولو لسه تحية/سؤال عام مايترسمش.
+   السؤال اللي بيتشال وهو تحية بيتبدل بسؤال من talkFreshAsk (مفيش سطر احتياطي متألّف). */
+function talkSayRender(x) {
+  try {
+    const s = talkStripGreet(String(x == null ? '' : x));
+    return (s && !TALK_GREET_RX.test(s.trim())) ? s : '';
+  } catch (e) { return ''; }
+}
+function talkAskRender(x) {
+  try {
+    const raw = String(x == null ? '' : x).trim();
+    if (!raw) return '';
+    let s = talkStripGreet(raw);
+    if (s && TALK_GREET_RX.test(s.trim())) s = '';
+    if (s && s.indexOf('?') >= 0 && /[A-Za-z]/.test(s)) return s;
+    if (typeof TALK === 'undefined' || !TALK || typeof talkFreshAsk !== 'function') return '';
+    const f = talkQCap(talkStripGreet(talkFreshAsk()), 8);
+    return (f && f.indexOf('?') >= 0) ? f : '';
+  } catch (e) { return ''; }
+}
 function talkNoAr(s) {
   return String(s == null ? '' : s).replace(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 }
@@ -20508,7 +20528,7 @@ function chatSkinHtml(n, c) {
   const arAsk = ((_arOne && _arScope === 'ask') ? _arOne : '') || ((c.lastA && c.lastA.arShow) ? String(c.lastA.arAskHidden || c.lastA.arAsk || '').trim() : '');
   const arText = arSay || arAsk;
   /* b520: التحية بتتشال من أول النص، والسطر مايتشالش كله — «Hello! What is your name?» سؤال حقيقي */
-  const _askClean = teacherAsk ? talkStripGreet(teacherAsk) : '';
+  const _askClean = teacherAsk ? talkAskRender(teacherAsk) : '';
   const askHtml = (_askClean && teacherSay) ? `<div class="ten" data-tbub="1" dir="ltr" style="margin-top:6px;color:var(--violet)">${escH(_askClean)}</div>` : '';
   const back = c.back;
   const avatar = avChip('A1', 32, true);
@@ -20695,7 +20715,7 @@ function screenTalk() {
   const arLine = (x) => x ? `<div class="tar" dir="rtl">${escH(x)}</div>` : '';
   /* b154: فقاعة المدرّس — تدرّج وحد وظل، وأي فقاعة فاضية تتشال */
   const bubbleOf = (m) => {
-    const say = String(m.say || m.content || '').trim(), ask = String(m.ask || '').trim();
+    const say = talkSayRender(m.say || m.content || ''), ask = talkAskRender(m.ask || '');
     /* b228: العربي بيتعرض تحت السطر اللي هو ترجمته بالظبط، ومش بيتعرض لو مش مطابق لنصه */
     let ar = m.arShow ? String(m.arHidden || m.ar || '').trim() : '';   /* b488: العربي متخزن في arHidden ومش بيتعرض غير بالزرار */
     const scope = (m.arScope === 'ask') ? 'ask' : 'say';
@@ -20826,8 +20846,8 @@ function screenTalk() {
     <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px">
       ${lastU ? `<div style="display:flex;flex-direction:column;align-items:flex-start;gap:5px"><div style="background:var(--tint-violet);border-radius:var(--r-row);padding:10px 14px;max-width:78%"><span class="en" dir="ltr" style="font-size:14px;font-weight:700">${escH(lastU.content)}</span></div>${fixBlock(lastU.fix, lastU.whyFix)}</div>` : ''}
       <div class="card" style="padding:18px 16px;border-radius:var(--r-card)">
-        <div class="en" dir="ltr" style="font-size:20px;line-height:1.5;font-weight:800;text-align:left">${escH((lastA && lastA.say) || (greetHtml ? talkGreet(t).en : ''))}</div>
-        ${lastA && lastA.ask ? `<div class="en" dir="ltr" style="font-size:16px;line-height:1.5;font-weight:700;text-align:left;margin-top:8px;color:var(--violet)">${escH(lastA.ask)}</div>` : ''}
+        <div class="en" dir="ltr" style="font-size:20px;line-height:1.5;font-weight:800;text-align:left">${escH(talkSayRender(lastA && lastA.say) || (greetHtml ? talkGreet(t).en : ''))}</div>
+        ${(() => { const _q = talkAskRender(lastA && lastA.ask); return _q ? `<div class="en" dir="ltr" style="font-size:16px;line-height:1.5;font-weight:700;text-align:left;margin-top:8px;color:var(--violet)">${escH(_q)}</div>` : ''; })()}
       </div>
       ${busyHtml}
     </div>
@@ -20849,7 +20869,7 @@ function screenTalk() {
     : ((cl) => `<div style="display:flex;justify-content:flex-end"><div style="background:var(--surface);border:1px solid var(--line);border-radius:var(--r-row) var(--r-row) var(--r-row) 4px;padding:9px 13px;max-width:80%">
         <span class="en" data-tbub="1" dir="ltr" style="display:block;font-size:14.5px;font-weight:800">${escH(cl.say)}</span>
         ${cl.ask ? `<span class="en" dir="ltr" style="display:block;font-size:13.5px;font-weight:700;margin-top:4px;color:var(--violet)">${escH(cl.ask)}</span>` : ''}
-      </div></div>`)(talkCleanOut({ say: m.say || m.content || '', ask: m.ask || '' }));
+      </div></div>`)({ say: talkSayRender(m.say || m.content || ''), ask: talkAskRender(m.ask || '') });
   return `<div class="screen talkscreen" style="min-height:calc(100vh - 118px);display:flex;flex-direction:column;padding-bottom:calc(var(--navh,75px) + 12px)">
     ${head}
     ${TALK.call ? callBar() : ''}
@@ -21551,10 +21571,10 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.806';
+const APP_VER = '5.807';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
-const BUILD_SHA = '9104b147';
+const BUILD_SHA = 'e73fe23e';
 /* ---------- render ---------- */
 function hashOf(r) {
   if (r.name === 'home') return '#/';
