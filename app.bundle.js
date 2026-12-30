@@ -4205,11 +4205,13 @@ function afterAuth() {
   /* بيانات الجهاز بتاعة حساب تاني: ممنوع تتدمج أو تترفع مع الحساب الجديد */
   if (uid && S && S.owner && S.owner !== uid && hasAnyLocalState()) {
     const other = Object.keys(S.words || {}).length;
+    /* b520: الحساب بيتحسب قبل التصفير — بعده bookCount وxp بقوا صفر دايمًا،
+       فدفتر أخطاء/XP من غير كلمات كان بيتمسح بصمت من غير توست */
+    const _realLocal = other > 0 || (typeof bookCount === 'function' ? bookCount() : 0) > 0 || Number(S.xp || 0) > 0;
     resetForNewAccount();
     try { S.owner = uid; save(); } catch (e) { failNote('تسجيل الدخول', e); }
     /* b517: حساب جديد على جهاز نضيف مايشوفش توست «الجهاز كان فيه بيانات حساب تاني».
        التوست بيظهر بس لما يكون فيه بيانات حقيقية (كلمات/دفتر/XP) — مش لمجرد إن فيه تاريخ خطة. */
-    const _realLocal = other > 0 || (typeof bookCount === 'function' ? bookCount() : 0) > 0 || Number(S.xp || 0) > 0;
     CloudSync.syncNow().then(() => CloudSync.pull(CloudAuth.session())).then(() => {
       render();
       if (_realLocal) toast('الجهاز كان فيه بيانات حساب تاني (' + fmt(other) + ' كلمة) — محفوظة كنسخة احتياطية، وحسابك جاي من السحابة');
@@ -17893,6 +17895,8 @@ function talkGreetGuard() {
     if (window.__tgBox === box && window.__tgObs) return 0;
     if (window.__tgObs) { try { window.__tgObs.disconnect(); } catch (e0) {} }
     window.__tgBox = box;
+    window.__tgT = window.__tgT || [];
+    const later = (fn, ms) => { const id = later(fn, ms); window.__tgT.push(id); return id; };
     let busy = false;
     const pass = () => {
       if (busy) return;
@@ -17911,7 +17915,7 @@ function talkGreetGuard() {
     window.__tgObs = obs;
     pass();
     /* شبكة أمان: ٣ تمريرات بعد الرندر (الرد بيتكمل خلال ثانية–ثانيتين) */
-    [400, 1200, 2600].forEach((ms) => setTimeout(pass, ms));
+    [400, 1200, 2600].forEach((ms) => later(pass, ms));
     return 1;
   } catch (e) { return 0; }
 }
@@ -17931,6 +17935,8 @@ let TALK_UID = 0;
 function talkAttachReply(rid, msg) {
   /* b497: كل رسالة ليها معرّف ثابت — زرار «ترجم» بيتربط بالرسالة نفسها */
   try { if (msg && !msg.uid) msg.uid = 'm' + (++TALK_UID) + '-' + Date.now().toString(36); } catch (e) {}
+  /* b520: كل رسالة جديدة بتعدي على نقطة التنضيف الواحدة قبل ما تتحط في الـstate */
+  try { if (msg && msg.role === 'assistant') { const _c = talkCleanOut({ say: msg.say, ask: msg.ask }); msg.say = _c.say; msg.ask = _c.ask; if (!msg.content || msg.content === msg.say) msg.content = _c.say; } } catch (e) {}
   const arr = (TALK && TALK.msgs) ? TALK.msgs : null;
   if (!arr) return;
   let at = -1;
@@ -18434,8 +18440,8 @@ function talkSend() {
     /* «مش فاهم»: نعيد نفس السؤال بشرح — مش سؤال جديد، ومش بنسجله كسؤال جديد */
     if (turn.understood === false) {
       const lastQ = (TALK.asked || []).slice(-1)[0] || '';
-      turn.ask = lastQ || turn.ask;
-      if (!turn.say) turn.say = 'No problem.';
+      const _tc = talkCleanOut({ say: turn.say, ask: lastQ || turn.ask });
+      turn.say = _tc.say || 'No problem.'; turn.ask = _tc.ask;
       if (!turn.note) turn.note = 'معلش — هقوله تاني بالراحة.';
     } else {
       /* b231: السؤال من الموديل بس. لو أعاد سؤال اتسأل قبل كده، منعرضش سؤال —
@@ -18762,9 +18768,10 @@ async function talkArForQ(qEn) {
   return '';
 }
 /* b325: طلب سؤال متابعة واحد لما الرد يجي من غير سؤال */
-function talkAskFill(m, said) {
+function talkAskFill(m, said, _try) {
   try {
     if (!m || !TALK) return;
+    const attempt = Number(_try) || 0;
     const asked = (TALK.asked || []).slice(-6);
     const msgs = [
       { role: 'system', content: 'Write ONE question only, nothing else. A1 English, max 8 words, one question mark. It must continue the conversation from the learner last line. No greeting, no label, no quotes, no explanation.' },
@@ -18774,13 +18781,36 @@ function talkAskFill(m, said) {
       if (!TALK || !m) return;
       let q = String(raw || '').replace(/```/g, '').replace(/\s+/g, ' ').trim().replace(/^["'«]+|["'»]+$/g, '');
       q = q.split(/\b(?:REPLY|ASK|FIX)\s*:/i)[0].trim();
-      if (!q || q.indexOf('?') < 0 || !/[A-Za-z]/.test(q)) return;
-      if (typeof talkAskedBefore === 'function' && talkAskedBefore(q)) return;
-      m.ask = q.slice(0, 80);
+      /* b521: ممنوع فقاعة من غير سؤال — محاولة إعادة صياغة واحدة، وبعدها سؤال بديل من البنك */
+      const retry = () => { try { talkAskFill(m, said, attempt + 1); } catch (e2) {} };
+      if (!q || q.indexOf('?') < 0 || !/[A-Za-z]/.test(q)) { if (!attempt) return retry(); return talkAskBackup(m); }
+      if (typeof talkAskedBefore === 'function' && talkAskedBefore(q)) { if (!attempt) return retry(); return talkAskBackup(m); }
+      /* b520: السؤال اللي بيوصل متأخر بيمر على نفس التنضيف */
+      const _cq = talkCleanOut({ say: m.say || m.content || '', ask: q });
+      if (!_cq.ask) { if (!attempt) return retry(); return talkAskBackup(m); }
+      m.ask = _cq.ask.slice(0, 80);
       TALK.asked = (TALK.asked || []).concat([m.ask]).slice(-40);
       try { render(); } catch (e) {}
-    }).catch(() => {});
+    }).catch(() => { if (!attempt) { try { talkAskFill(m, said, attempt + 1); } catch (e2) {} } else { talkAskBackup(m); } });
   } catch (e) {}
+}
+/* b521: سؤال بديل مضمون — إنجليزي، A1، ≤ ٨ كلمات، بعلامة استفهام، ومش مكرر */
+function talkAskBackup(m) {
+  try {
+    if (!m || !TALK) return false;
+    let q = '';
+    try { q = talkQCap(talkStripGreet(talkFreshAsk()), 8); } catch (e) {}
+    if (!q || q.indexOf('?') < 0 || !/[A-Za-z]/.test(q)) {
+      const t = String((TALK && TALK.t && (TALK.t.en || TALK.t.words)) || 'your day');
+      q = talkQCap('What do you like about ' + t + '?', 8);
+    }
+    q = talkQCap(talkStripGreet(q), 8);
+    if (!q || q.indexOf('?') < 0) return false;
+    m.ask = q.slice(0, 80);
+    TALK.asked = (TALK.asked || []).concat([m.ask]).slice(-40);
+    try { render(); } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 function talkFreshAsk() {
   for (let i = 0; i < TALK_ASK_BANK.length; i++) {
@@ -18869,11 +18899,21 @@ const TALK_Q = ['What did you do today?', 'Where do you live?', 'What do you lik
 const TALK_GREET_RX = /^(hi|hello|hey|greetings|good (morning|afternoon|evening)|what would you like to (ask|talk about|say)|what do you want to (ask|talk about)|how can i help( you)?|what can i help( you)? with|how may i help( you)?)\b/i;
 function talkStripGreet(t) {
   try {
-    const s = String(t == null ? '' : t).trim();
+    let s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
     if (!s) return s;
     const sents = s.match(/[^.!?]+[.!?]*/g) || [s];
-    if (sents.length < 2) return s;
+    const dehead = (one) => String(one || '').replace(TALK_GREET_RX, '').replace(/^[\s!.,?]+/, '').trim();
+    if (sents.length === 1) {
+      const only = String(sents[0] || '').trim();
+      if (TALK_GREET_RX.test(only) && !dehead(only)) return '';
+      return s;
+    }
     const keep = sents.slice();
+    const head0 = String(keep[0] || '').trim();
+    if (TALK_GREET_RX.test(head0)) {
+      const rest = dehead(head0);
+      if (rest) keep[0] = rest; else keep.shift();
+    }
     let cut = 0;
     for (let i = keep.length - 1; i > 0 && cut < 2; i--) {
       const one = String(keep[i] || '').trim();
@@ -18884,6 +18924,17 @@ function talkStripGreet(t) {
     const out = keep.join(' ').replace(/\s+/g, ' ').trim();
     return out || s;
   } catch (e) { return String(t == null ? '' : t); }
+}
+/* b520: نقطة تنضيف واحدة لأي كتابة في رسالة (say/ask) — البرومبت مش ضمان،
+   والمسار المتأخر (ترجمة/سؤال في الخلفية) بيكتب في الـstate بعد الرندر. */
+function talkCleanOut(o) {
+  try {
+    const src = o || {};
+    let say = talkStripGreet(String(src.say == null ? '' : src.say));
+    let ask = talkStripGreet(String(src.ask == null ? '' : src.ask));
+    if (ask && (ask.indexOf('?') < 0 || !/[A-Za-z]/.test(ask))) ask = '';
+    return { say: say, ask: ask };
+  } catch (e) { return { say: String((o && o.say) || ''), ask: String((o && o.ask) || '') }; }
 }
 function talkNoAr(s) {
   return String(s == null ? '' : s).replace(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
@@ -20456,7 +20507,9 @@ function chatSkinHtml(n, c) {
   const arSay = (_arOne && _arScope === 'say') ? _arOne : '';
   const arAsk = ((_arOne && _arScope === 'ask') ? _arOne : '') || ((c.lastA && c.lastA.arShow) ? String(c.lastA.arAskHidden || c.lastA.arAsk || '').trim() : '');
   const arText = arSay || arAsk;
-  const askHtml = (teacherAsk && teacherSay && !TALK_GREET_RX.test(String(teacherAsk).trim())) ? `<div class="ten" data-tbub="1" dir="ltr" style="margin-top:6px;color:var(--violet)">${escH(talkStripGreet(teacherAsk))}</div>` : '';
+  /* b520: التحية بتتشال من أول النص، والسطر مايتشالش كله — «Hello! What is your name?» سؤال حقيقي */
+  const _askClean = teacherAsk ? talkStripGreet(teacherAsk) : '';
+  const askHtml = (_askClean && teacherSay) ? `<div class="ten" data-tbub="1" dir="ltr" style="margin-top:6px;color:var(--violet)">${escH(_askClean)}</div>` : '';
   const back = c.back;
   const avatar = avChip('A1', 32, true);
   const micRound = (h) => `<button data-callmic="1" style="width:${h}px;height:${h}px;border-radius:50%;background:var(--violet);color:#fff;border:0;display:grid;place-items:center;box-shadow:0 14px 28px -16px rgba(91,52,232,.9);font-family:inherit;flex:none" aria-label="اتكلم">${ico('mic', Math.round(h * 0.36))}</button>`;
@@ -20793,10 +20846,10 @@ function screenTalk() {
      فالتنضيف لازم يطبّق على النص النهائي مش على أول رسم. */
   const waRow = (m) => m.role === 'user'
     ? `<div style="display:flex;justify-content:flex-start"><div style="background:var(--violet);color:#fff;border-radius:var(--r-row) var(--r-row) 4px var(--r-row);padding:9px 13px;max-width:76%"><span class="en" dir="ltr" style="font-size:14px;font-weight:700">${escH(m.content)}</span></div></div>`
-    : `<div style="display:flex;justify-content:flex-end"><div style="background:var(--surface);border:1px solid var(--line);border-radius:var(--r-row) var(--r-row) var(--r-row) 4px;padding:9px 13px;max-width:80%">
-        <span class="en" data-tbub="1" dir="ltr" style="display:block;font-size:14.5px;font-weight:800">${escH(talkStripGreet(m.say || m.content || ''))}</span>
-        ${(m.ask && !TALK_GREET_RX.test(String(m.ask).trim())) ? `<span class="en" dir="ltr" style="display:block;font-size:13.5px;font-weight:700;margin-top:4px;color:var(--violet)">${escH(talkStripGreet(m.ask))}</span>` : ''}
-      </div></div>`;
+    : ((cl) => `<div style="display:flex;justify-content:flex-end"><div style="background:var(--surface);border:1px solid var(--line);border-radius:var(--r-row) var(--r-row) var(--r-row) 4px;padding:9px 13px;max-width:80%">
+        <span class="en" data-tbub="1" dir="ltr" style="display:block;font-size:14.5px;font-weight:800">${escH(cl.say)}</span>
+        ${cl.ask ? `<span class="en" dir="ltr" style="display:block;font-size:13.5px;font-weight:700;margin-top:4px;color:var(--violet)">${escH(cl.ask)}</span>` : ''}
+      </div></div>`)(talkCleanOut({ say: m.say || m.content || '', ask: m.ask || '' }));
   return `<div class="screen talkscreen" style="min-height:calc(100vh - 118px);display:flex;flex-direction:column;padding-bottom:calc(var(--navh,75px) + 12px)">
     ${head}
     ${TALK.call ? callBar() : ''}
@@ -21498,10 +21551,10 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.804';
+const APP_VER = '5.806';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
-const BUILD_SHA = '812cd1e2';
+const BUILD_SHA = '9104b147';
 /* ---------- render ---------- */
 function hashOf(r) {
   if (r.name === 'home') return '#/';
