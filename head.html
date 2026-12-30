@@ -1646,6 +1646,11 @@ html[data-theme="dark"] .bar{background:rgba(255,255,255,.16)}
 .bofb.ok{color:var(--mint-ink);background:var(--tint-mint)}
 .bofb.bad{color:#8a2b2b;background:#FDECEC}
 .bofb.wait{color:var(--ink2);background:var(--surface)}
+/* b513: صندوق نتيجة التمرين كان وردي/كريمي فاتح ثابت على الثيم الغامق — بقى على توكنز الثيم */
+html[data-theme="dark"] .bofb{background:var(--ui-card);border:1px solid var(--ui-line);color:var(--ui-ink)}
+html[data-theme="dark"] .bofb.ok{background:rgba(45,225,168,.14);border-color:rgba(45,225,168,.42);color:#7DF0C6}
+html[data-theme="dark"] .bofb.bad{background:rgba(214,60,60,.16);border-color:rgba(214,60,60,.45);color:#FFB3B3}
+html[data-theme="dark"] .bofb.wait{background:var(--ui-card);color:var(--ui-muted)}
 .bvideo{position:relative;width:100%;aspect-ratio:16/9;border-radius:var(--r-row);overflow:hidden;background:#000}
 .bvideo iframe,.ytwrap iframe,.ytp iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;display:block}
 .bbar{position:sticky;bottom:96px;display:flex;gap:10px;margin-top:14px;padding:10px 0 14px;background:var(--bg0);border-top:1px solid var(--line);z-index:7}
@@ -2954,6 +2959,10 @@ html[data-theme="dark"] .bres-r{color:#B9A9FF}
 
 /* b511: بادج «غلط» جوه الكارت اللي دُست عليه — بدل توست بعيد عن مكان الدوس */
 .gtile{position:relative}
+/* b513: كارت الاستماع في اللوحة بقى أيقونة + الكلمة بدل أيقونة لوحدها */
+.gtile.listen{display:flex;align-items:center;justify-content:center;gap:6px}
+.gtile.listen .gtx{font-size:13px;font-weight:800;direction:ltr}
+.gtile.listen svg{flex:none;opacity:.85}
 .gtbad{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);background:#C0392B;color:#fff;font-size:11.5px;font-weight:800;border-radius:var(--r-pill);padding:3px 8px;pointer-events:none;box-shadow:0 4px 10px -6px rgba(0,0,0,.6)}
 /* b504: الزوج الصح في المطابقة يختفي واللوحة تترتب */
 .gtile.done{display:none}

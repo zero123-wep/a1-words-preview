@@ -322,7 +322,7 @@ function gzHub() {
         <div class="sub">نفس كلماتك، بشكل لعبة — واللي بتغلط فيه بيرجعلك في المراجعة</div>
       </div></div>
       <div class="row" style="gap:8px">
-        ${(typeof liveStreak === 'function' ? liveStreak() : S.streak) > 1 ? `<span class="chip amber">${cnt(liveStreak(), 'day')} ورا بعض</span>` : ''}
+        ${(function () { const ls = (typeof liveStreak === 'function') ? Number(liveStreak()) || 0 : (Number(S.streak) || 0); return ls > 1 ? `<span class="chip amber">${cnt(ls, 'day')} ورا بعض</span>` : ''; })()}
         <span class="chip">${fmt(S.xp)} نقطة</span>
       </div>
     </div>
@@ -620,8 +620,9 @@ function gzMatchBoard() {
   const box = gzBody(`<div class="gzq">
     <p class="sub" style="text-align:center;margin-bottom:8px">${GZ.mode === 'listen' ? 'اسمع الخيار واختار معناه' : 'دوس الكلمة الإنجليزية وبعدها معناها'}</p>
     <div class="gtiles">
+      /* b513: كارت الاستماع كان أيقونة لوحدها = كارت فاضي شكله مكسور — بقى أيقونة + الكلمة */
       ${tiles.map((t, i) => t.listen
-        ? `<button class="gtile en listen" data-gztile="${i}" data-gzlisten="${i}" aria-label="اسمع الخيار ${i + 1}">${IC.vol}</button>`
+        ? `<button class="gtile en listen" data-gztile="${i}" data-gzlisten="${i}" aria-label="اسمع ${escH(String(t.text || ''))}">${IC.vol}<span class="gtx" dir="ltr">${escH(t.text)}</span></button>`
         : `<button class="gtile ${t.side}" data-gztile="${i}" ${t.side === 'en' ? 'dir="ltr"' : ''}>${escH(t.text)}</button>`).join('')}
     </div>
     <div class="gzline"><span class="kbd" id="gzpairs">${fmt(words.length)} أزواج في اللوحة</span><span class="kbd" id="gzpts">${fmt(GZ.score)} نقطة</span></div>

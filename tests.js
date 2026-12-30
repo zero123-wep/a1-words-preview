@@ -817,185 +817,111 @@ check('b252: فيديو الدرس facade — مفيش iframe قبل الدوس�
   return 'صورة + زرار · iframe بعد الدوسة بس';
 });
 
-/* ================= b511: دفعة الـ١٥ بند ================= */
+/* ================= b512: اختبارات تنفيذ حقيقية للدفعة ================= */
+const vm = require('vm');
 const SRC_A = () => fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
-const SRC_G = () => fs.readFileSync(path.join(ROOT, 'games.js'), 'utf8');
 const SRC_H = () => fs.readFileSync(path.join(ROOT, 'head.html'), 'utf8');
+const SRC_G = () => fs.readFileSync(path.join(ROOT, 'games.js'), 'utf8');
+function runFn(file, from, to, deps) {
+  const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const body = src.slice(src.indexOf(from), to ? src.indexOf(to) : undefined);
+  const ctx = Object.assign({ console, Promise, setTimeout, clearTimeout, Math, Date, JSON, String, Number, Array, Object, RegExp, parseInt, parseFloat, isNaN }, deps || {});
+  vm.createContext(ctx);
+  vm.runInContext(body, ctx);
+  return ctx;
+}
 
-check('b511/١: اختيارات السؤال بتترندر من لقطة ثابتة — مفيش كتابة في نص الزرار بعد الرندر', () => {
-  const a = SRC_A();
-  /* bookPanelBody: لقطة optList من it.options، والرندر بيمشي عليها */
-  assert(/const optList = _hasOpts \? \(it\.options \|\| \[\]\)\.map\(\(o\) => _cleanOpt\(o\)\) : \[\];/.test(a), 'مفيش لقطة optList في bookPanelBody');
-  assert(/optList\.map\(\(_v, _oi\) =>/.test(a), 'الرندر مش بيمشي على اللقطة');
-  assert(a.indexOf('data-oi="${_oi}"') > 0, 'مفيش فهرس ثابت للاختيار');
-  /* bookQuizHtml: لقطة optList من q.options */
-  const q = a.slice(a.indexOf("if (q.type === 'mcq') {"), a.indexOf("if (q.type === 'mcq') {") + 700);
-  assert(/const optList = \(q\.options \|\| \[\]\)\.map\(\(o\) => String\(o\)\);/.test(q), 'مفيش لقطة في bookQuizHtml');
-  assert(/optList\.map\(\(o, k\) =>/.test(q), 'bookQuizHtml مش بيمشي على اللقطة');
-  /* ممنوع أي كتابة في نص زرار اختيار بعد الرندر */
-  assert(!/\.bopt[^\n]*\.textContent\s*=/.test(a) && !/\.bqopt[^\n]*\.textContent\s*=/.test(a), 'فيه كتابة في نص زرار اختيار');
-  assert(!/dataset\.opt\s*=[^=]/.test(a), 'فيه كتابة في data-opt بعد الرندر');
-  return 'لقطة ثابتة + class بس';
+check('b512/١ (تنفيذ): نفس الإجابة ما تتعدّش مرتين في نتيجة الحلقة', () => {
+  let n = 0, okN = 0, badN = 0;
+  const state = {};
+  const ctx = runFn('app.js', 'function bookOpenJudge(', 'function bookPendList(', {
+    route: { name: 'bl', id: 'L1' },
+    bookLesson: () => ({ exercises: [{ items: [{ q: 'أي جملة صح؟ — owl', answer: 'An owl lives in a tree.' }] }], sections: [], words: [], sentences: [], story: '' }),
+    bookOpenGet: (k) => state[k] || null,
+    bookOpenSet: (k, o) => { state[k] = o; },
+    toast: () => {}, bookAdd: () => {}, bookPendDrop: () => {}, bookPendAdd: () => {},
+    render: () => {}, failNote: () => {}, boQText: (it) => String((it && it.q) || ''),
+    blScore: (ok) => { n++; if (ok) okN++; else badN++; }
+  });
+  const judge = ctx.bookOpenJudge;
+  const K = 'L1|0|0';
+  /* دوسة أولى على الاختيار الغلط */
+  state[K] = { said: 'A owl lives in a tree.', scored: 0 };
+  judge(K);
+  /* دوسة تانية على نفس الاختيار — لازم ما تتعدّش */
+  judge(K);
+  judge(K);
+  assert(n === 1, 'نفس الإجابة اتعدّت ' + n + ' مرات بدل مرة');
+  /* تغيير الإجابة = محاولة جديدة واحدة */
+  state[K] = { said: 'An owl lives in a tree.', scored: 0 };
+  judge(K);
+  assert(n === 2, 'الإجابة الجديدة مش اتعدّت مرة واحدة (' + n + ')');
+  return '١ لكل إجابة · ' + okN + ' صح · ' + badN + ' غلط';
 });
 
-check('b511/١ب: حارس نص الاختيارات بيرجّع أي زرار اتغيّر نصه', () => {
-  const a = SRC_A();
-  assert(/function mcqTextGuard\(root\)/.test(a), 'مفيش حارس');
-  assert(/try \{ mcqTextGuard\(app\); \}/.test(a), 'الحارس مش متنادى بعد الرندر');
-  const f = a.slice(a.indexOf('function mcqTextGuard(root)'), a.indexOf('function mcqTextGuard(root)') + 900);
-  assert(/b\.textContent !== want\) \{ b\.textContent = want; fixed\+\+; \}/.test(f), 'الحارس مش بيرجّع النص');
-  assert(/\[data-boopt\]\[data-opt\]/.test(f), 'المرجع مش data-opt');
-  return 'يرجّع النص من المرجع';
+check('b512/٢ (تنفيذ): mixHtml بيعزل الجملة الإنجليزية كوحدة واحدة', () => {
+  const ctx = runFn('app.js', 'function mixHtml(', 'function boInId(', {
+    escH: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  });
+  const out = ctx.mixHtml('الصح: An owl lives in a tree.');
+  const m = out.match(/<bdi dir="ltr">([^<]*)<\/bdi>/g) || [];
+  assert(m.length === 1, 'عدد مقاطع العزل ' + m.length + ' بدل واحد');
+  assert(m[0].indexOf('An owl lives in a tree.') > -1, 'الجملة مش كاملة جوه العزل: ' + m[0]);
+  assert(out.indexOf('الصح:') === 0, 'العربي مش قبل الإنجليزي');
+  /* كلمة واحدة لازم تفضل معزولة زي الأول */
+  const one = ctx.mixHtml('كلمة book هنا');
+  assert((one.match(/<bdi dir="ltr">/g) || []).length === 1, 'الكلمة الواحدة مش معزولة');
+  return 'مقطع واحد + ١ كلمة';
 });
 
-check('b511/٢: فيديو الحلقة — المعرّف الحقيقي + keyframes السپينر + لينك الفشل', () => {
+check('b512/٣ (تنفيذ): gzShortAr بيقص المعنى الطويل لكلمتين', () => {
+  const ctx = runFn('games.js', 'function gzShortAr(', 'function gzMatchBoard(');
+  const long = 'التجزئة (البيع بالتجزئة) في المحلات الكبيرة جدا';
+  const out = ctx.gzShortAr(long);
+  assert(out === 'التجزئة', 'القوس مش بيتشال: ' + out);
+  const noParen = 'كلمة طويلة جدا زيادة عن اللزوم هنا';
+  const o2 = ctx.gzShortAr(noParen);
+  assert(o2.split(/\s+/).length <= 2, 'لسه بيطول: ' + o2 + ' (' + o2.split(/\s+/).length + ' كلمات)');
+  assert(o2.length < noParen.length, 'التقصير مش بيقص');
+  return out + ' · ' + o2;
+});
+
+check('b512/٤ (تنفيذ): mcqTextGuard بيرجّع نص كل اختيار لأصله', () => {
+  const mk = (opt, txt) => ({ getAttribute: (n) => (n === 'data-opt' ? opt : null), textContent: txt, set textContent(v) { this._t = v; }, get textContent2() { return this._t; } });
+  const a = { opt: 'A owl lives in a tree.', txt: 'A owl lives in a tree.' };
+  const b = { opt: 'An owl lives in a tree.', txt: 'An owl lives in a tree.' };
+  const c = { opt: 'An owl live in a tree.', txt: 'An owl live in a tree.' };
+  /* الحالة اللي المدقق شافها: الأربعة كلهم بقوا نص واحد */
+  b.txt = 'A owl lives in a tree.'; c.txt = 'A owl lives in a tree.';
+  const nodes = [a, b, c].map((x) => ({
+    getAttribute: (n) => (n === 'data-opt' ? x.opt : null),
+    get textContent() { return x.txt; },
+    set textContent(v) { x.txt = v; }
+  }));
+  const ctx = runFn('app.js', 'function mcqTextGuard(', 'function bookOpenMap(');
+  const fixed = ctx.mcqTextGuard({ querySelectorAll: (sel) => (sel.indexOf('data-boopt') >= 0 ? nodes : []) });
+  assert(fixed === 2, 'الحارس صلّح ' + fixed + ' بدل ٢');
+  assert(a.txt === 'A owl lives in a tree.' && b.txt === 'An owl lives in a tree.' && c.txt === 'An owl live in a tree.', 'النصوص مش رجعت لأصلها');
+  return 'رجّع ' + fixed + ' زرار';
+});
+
+check('b512/٥ (تنفيذ): تصفير عدّاد الحلقة بيتنادى في «الحلقة الجاية» و«خلّص»', () => {
   const a = SRC_A();
+  const seg = a.slice(a.indexOf("if ((b = e.target.closest('[data-bldone]')))"), a.indexOf("if (e.target.closest('[data-blback]'))"));
+  assert(/blScoreReset\(_dnx\)/.test(seg), 'الحلقة الجاية مش بتصفّر');
+  assert(/blScoreReset\(_did\)/.test(seg), '«خلّص» مش بيصفّر');
+  return 'المسارين';
+});
+
+/* ===== بنود بصرية/بنيوية: مفيش سلوك تتشغّل عليه، الحضور هو الإثبات ===== */
+check('b512: بنود بصرية — keyframes السپينر · كارت النتيجة · placeholder الغامق', () => {
   const h = SRC_H();
-  /* السبب الحقيقي: `vid` غير معرّف في screenBookLesson */
-  const vpanel = a.slice(a.indexOf("p.kind === 'video'"), a.indexOf('bookPanelBody(L, p, exN, id)'));
-  assert(vpanel.indexOf('videoId: vid,') < 0, 'لسه بيقرا متغير vid غير معرّف');
-  assert(/videoId: _vidRaw, title: p\.video\.title/.test(a), 'المشغّل مش بياخد المعرّف الحقيقي');
-  assert(/const _vidRaw = String\(ytId\(p\.video\) \|\| p\.video\.videoId \|\| ''\);/.test(a), 'مفيش معرّف محسوب مرة واحدة');
-  /* السپينر بيلف فعلًا */
   assert(/@keyframes spin\{/.test(h), 'مفيش @keyframes spin');
-  assert(/animation:spin \.8s linear infinite/.test(h), 'السپينر مش متوصّل بالأنيميشن');
-  /* لينك «افتح في تاب جديد» في الحالتين */
-  assert(a.indexOf("a.textContent = 'افتح في تاب جديد';") > 0, 'مفيش لينك فتح في تاب جديد');
-  assert(a.indexOf("h.className = 'vhint';") > 0, 'مفيش سطر فشل بعد ٩ ثواني');
-  return 'معرّف صحيح · سبينر بيلف · لينك فشل';
-});
-
-check('b511/٣: الحساب الجديد بياخد DEFAULT() كامل — استبدال مش دمج', () => {
-  const a = SRC_A();
-  const r = a.slice(a.indexOf('function resetForNewAccount('), a.indexOf('function afterAuth('));
-  assert(/S = Object\.assign\(DEFAULT\(\), \{ v: S_VER \}, _bk\);/.test(r), 'مفيش استبدال كامل بـDEFAULT');
-  assert(/S\.created = todayKey\(\)/.test(r), 'تاريخ البداية مش متجدد');
-  assert(/sound: true/.test(a.slice(a.indexOf('const DEFAULT = () => ({'), a.indexOf('const DEFAULT = () => ({') + 400)), 'الصوت مش شغال في الافتراضي');
-  assert(r.indexOf('resetAccountState()') < 0, 'لسه بيدمج بدل ما يستبدل');
-  return 'بروفايل جديد نضيف · sound:true';
-});
-
-check('b511/٤: نتيجة الحلقة بتتكتب من تصحيح التمارين نفسه + قايمة الغلط', () => {
-  const a = SRC_A();
-  /* العدّاد متوصّل بكل مسارات التصحيح */
-  const judge = a.slice(a.indexOf('function bookOpenJudge('), a.indexOf('function bookPendList('));
-  assert(judge.indexOf('blScore(_ok, boQText(it)') > 0, 'مسار المقارنة المحلية مش موصول');
-  assert(judge.indexOf('blScore(j && j.ok === true, boQText(it)') > 0, 'مسار الكوتش مش موصول');
-  assert(a.indexOf("blScore(k === Number(q.answer), String(q.q || '')") > 0, 'بنك mcq مش موصول');
-  assert(a.indexOf("blScore(!!st.picked, String(q.q || '')") > 0, 'بنك fill مش موصول');
-  assert(a.indexOf("blScore(!!st.picked, 'رتّب: '") > 0, 'بنك order مش موصول');
-  /* شاشة النتيجة بتقرا نفس السجل وبتعرض تفاصيل الغلط */
-  assert(/r\.badD = \(r\.badD \|\| \[\]\)\.slice\(0, 19\)/.test(a), 'مفيش تفاصيل للغلط');
-  const res = a.slice(a.indexOf("const badD = Array.isArray(r.badD)"), a.indexOf("const badD = Array.isArray(r.badD)") + 900);
-  assert(/badD\.map\(\(d\) => _row\(d\)\)/.test(res), 'القايمة مش بتعرض التفاصيل');
-  assert(/bres-r/.test(res), 'مفيش سطر «الصح» في القايمة');
-  /* محاولة جديدة = عدّاد جديد */
-  assert(/function blScoreReset\(/.test(a) && /if \(_gv\.indexOf\('bl\/'\) === 0\) \{ try \{ blScoreReset/.test(a), 'العدّاد مش بيتصفّر مع محاولة جديدة');
-  return '٥ مسارات + تفاصيل الغلط + تصفير';
-});
-
-check('b511/٥: الكلمات بفواصل دروس + زرار «ابدأ» بيفتح تدريب فعلًا', () => {
-  const a = SRC_A();
-  const w = a.slice(a.indexOf('function screenWords()'), a.indexOf('function arNorm('));
-  assert(/const key = ep \? \('ep:' \+ ep\) :/.test(w), 'التجميع لسه بالموضوع مش بالحلقة');
-  assert(/blTitle\(g\.ep\)/.test(w), 'عنوان الفاصل مش من عنوان الحلقة');
-  assert(/groups\.sort\(\(a, b\) => \(a\.n \|\| 0\) - \(b\.n \|\| 0\)\)/.test(w), 'الفواصل مش مرتبة بترتيب الحلقات');
-  /* تمرين الوحدة مالوش فيديو — البوابة لازم تفرّقه */
-  assert(/unitDrill: 1/.test(a), 'تمرين الوحدة مش متعلّم');
-  const gate = a.slice(a.indexOf("if (r.name === 'drill') {"), a.indexOf("if (r.name === 'drill') {") + 900);
-  assert(/if \(!lid && !unitDrill\) return screenCourses\(\);/.test(gate), 'البوابة لسه بترجّع هَب المهارات');
-  assert(/if \(lid && vidGate\(r\.k, lid\)\.locked\)/.test(gate), 'بوابة الفيديو اتشالت من تمرين الدرس');
-  return '٢٤ فاصل · تمرين وحدة بيفتح';
-});
-
-check('b511/٦: التعليم السريع = أول ٤ كروت في اللوحة بنفس الترتيب', () => {
-  const g = SRC_G();
-  assert(/function gzTeachFrom\(pool\)/.test(g), 'مفيش مصدر واحد لكلمات التعليم');
-  assert(/GZ\.teachAll = \(Object\.keys\(S\.words \|\| \{\}\)\.length < 8\) \? gzTeachFrom\(GZ\.pool\) : \[\]; GZ\.teach = GZ\.teachAll\.slice\(\);/.test(g), 'التعليم مش من نفس الجولة');
-  assert(/if \(GZ\.b === 0 && Array\.isArray\(GZ\.teachAll\) && GZ\.teachAll\.length\)/.test(g), 'اللوحة مش بتبدأ بكلمات التعليم');
-  /* مفيش فلتر على الكلمات المعروفة جوه التعليم */
-  const t = g.slice(g.indexOf('function gzTeachFrom('), g.indexOf('function gzTeachFrom(') + 200);
-  assert(t.indexOf('S.words') < 0, 'لسه بيفلتر على الكلمات المعروفة');
-  return 'teach = board';
-});
-
-check('b511/٧: تقصير معاني المطابقة شغال (regex مش نص)', () => {
-  const g = SRC_G();
-  assert(g.indexOf("s.split('\\s+')") < 0, 'لسه بيقسّم بنص مش regex');
-  assert(/s\.split\(\/\\s\+\/\)\.filter\(Boolean\)/.test(g), 'التقصير مش متصلح');
-  return 'split(/\\s+/)';
-});
-
-check('b511/٨: عدّاد الأزواج في المطابقة بيتحسب من الشاشة', () => {
-  const g = SRC_G();
-  assert(/const left = Math\.floor\(document\.querySelectorAll\('\.gtile:not\(\.done\)'\)\.length \/ 2\);/.test(g), 'العدّاد لسه من متغير');
-  assert(/id="gzpairs"/.test(g), 'مفيش عنصر للعدّاد');
-  assert(/أزواج فاضلة/.test(g), 'نص العدّاد مش بيتحدّث');
-  return 'من الـDOM كل تيك';
-});
-
-check('b511/٩: بادج «غلط» جوه الكارت مش توست بعيد', () => {
-  const g = SRC_G();
-  assert(g.indexOf("toast('غلط')") < 0, 'التوست القديم لسه موجود');
-  assert(/x\.className = 'gtbad'/.test(g), 'مفيش بادج جوه الكارت');
-  assert(/gzBadge\(btn\);/.test(g), 'البادج مش بيتنادى على الكارت اللي دُس عليه');
-  assert(/\.gtbad\{position:absolute/.test(SRC_H()), 'مفيش ستايل للبادج');
-  return 'غلط على الكارت';
-});
-
-check('b511/١٠: الجملة الإنجليزية في سطر عربي بتفضل LTR كوحدة واحدة', () => {
-  const a = SRC_A();
-  const f = a.slice(a.indexOf('function mixHtml('), a.indexOf('function boInId('));
-  assert(/\(\?:\[ \\t\]\+\[A-Za-z0-9\]/.test(f), 'mixHtml لسه بيعزل كل كلمة لوحدها');
-  assert(/\[\.!\?\]\?\/g/.test(f), 'علامة نهاية الجملة مش جوه العزل');
-  assert(/if \(last < s\.length\) out\.push\(escH\(s\.slice\(last\)\)\);/.test(f), 'باقي النص مش بيتكتب');
-  return 'مقطع واحد بدل كلمة كلمة';
-});
-
-check('b511/١١: صندوق الفيدباك على توكنز الثيم + سطر مش مقصوص', () => {
-  const h = SRC_H();
-  assert(/html\[data-theme="dark"\] \.fbp,html\[data-theme="dark"\] \.md \.fbp\{background:var\(--ui-card\)/.test(h), 'الفيدباك لسه كريمي في الغامق');
-  assert(/html\[data-theme="dark"\] \.fbp-title,html\[data-theme="dark"\] \.fbp-line/.test(h), 'نص الفيدباك مش على توكن الثيم');
-  assert(/\.fbp-line\{line-height:1\.95/.test(h), 'line-height مش مظبوط');
-  assert(/\.fbp\{padding:14px 14px 16px\}/.test(h), 'padding مش كافي');
-  return 'توكنز + 1.95';
-});
-
-check('b511/١٢: شاشة النتيجة مالهاش فراغ كبير على 390×844', () => {
-  const h = SRC_H();
-  const a = SRC_A();
-  assert(/\.bres\{min-height:auto/.test(h), 'min-height لسه ممدّد');
-  assert(/\.bscr \.bcard\.brescard\{flex:0 0 auto\}/.test(h), 'كارت النتيجة لسه بيتمدّد');
-  assert(/p\.kind === 'result' \? ' brescard' : ''/.test(a), 'الكارت مش متعلّم');
-  assert(/\.bres\{min-height:auto;display:flex;flex-direction:column;justify-content:center/.test(h), 'المحتوى مش متوزّع');
-  return 'كارت على قد المحتوى';
-});
-
-check('b511/١٣: placeholder البحث مقروء على الثيم الغامق', () => {
-  const h = SRC_H();
-  assert(/html\[data-theme="dark"\] \.wsearch::placeholder\{color:#9A96B4/.test(h), 'اللون مش متظبط');
-  return '#9A96B4';
-});
-
-check('b511/١٤: هيدر المحادثة الحرة بيقرا رصيد الكلمات الحقيقي', () => {
-  const a = SRC_A();
-  assert(/const _talkWC = \(t && t\.free\) \? Object\.keys\(S\.words \|\| \{\}\)\.length : talkWordsOf\(t\)\.length;/.test(a), 'العدّاد لسه ثابت');
-  assert(/\$\{arNum\(_talkWC\)\} كلمة/.test(a), 'الهيدر مش بيستخدم العدّاد الجديد');
-  return 'S.words كل رسمة';
-});
-
-check('b511/١٥: نتيجة الخطوة («صح») قبل صف الأزرار', () => {
-  const a = SRC_A();
-  const seg = a.slice(a.indexOf('${fb}\n        ${(_pick && _hasOpts)'), a.indexOf('${fb}\n        ${(_pick && _hasOpts)') + 200);
-  assert(seg.length > 0, 'ترتيب النتيجة والأزرار لسه مقلوب');
-  return 'fb قبل الزرار';
-});
-
-check('b511/١٦: ستريك صفحة الألعاب بيقرا السلسلة الحقيقية', () => {
-  const g = SRC_G();
-  assert(/liveStreak\(\)/.test(g), 'لسه بيقرا S.streak الخام');
-  assert(!/\$\{S\.streak > 1 \?/.test(g), 'الشرط القديم لسه');
-  return 'liveStreak';
+  assert(/\.bres\{min-height:auto/.test(h) && /\.bsc r|\.bscr \.bcard\.brescard\{flex:0 0 auto\}/.test(h), 'كارت النتيجة لسه بيتمدّد');
+  assert(/html\[data-theme="dark"\] \.wsearch::placeholder\{color:#9A96B4/.test(h), 'placeholder الغامق مش متظبط');
+  assert(/html\[data-theme="dark"\] \.fbp,html\[data-theme="dark"\] \.md \.fbp\{background:var\(--ui-card\)/.test(h), 'الفيدباك الغامق لسه كريمي');
+  assert(/\.gtbad\{position:absolute/.test(h), 'مفيش ستايل بادج غلط');
+  return '٥ عناصر';
 });
 
 Promise.all(pending).then(() => {

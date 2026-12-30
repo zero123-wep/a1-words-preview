@@ -1171,7 +1171,15 @@ function boQText(it) {
 }
 function grade(id, g, req, kind, said, q, extra) {
   invalidateStudyCache();   /* b94 */
-  try { blScore(g >= 2, q || ''); } catch (e) {}
+  /* b512: العدّاد بياخد الصح واللي اتقال كمان — قبل كده القايمة كانت بتعرض السؤال
+     من غير سطر «الصح: …» لأن info مكانش بيتمرر من هنا. */
+  try {
+    const _w = (typeof byId === 'function') ? byId(id) : null;
+    blScore(g >= 2, q || '', {
+      right: String((extra && extra.right) || (_w && (_w.ar || _w.en)) || ''),
+      said: String(said || (extra && extra.said) || '')
+    });
+  } catch (e) {}
   const k = kind || 'recall';
   if (g >= 2) { const _st = applyWord(id, req ? 'recall' : k, true); try { bookCredit(id); } catch (e) {} return _st; }
   /* أي غلطة على كلمة بتتسجل في دفتر الأخطاء من هنا — مكان واحد لكل المسارات
@@ -1655,10 +1663,11 @@ document.addEventListener('click', (e) => {
       blTouch(_did, Math.max(0, _dn - 1));
     } catch (e2) {}
     const _dnx = String(b.dataset.bldnext || '');
-    if (_dnx) { goPath('bl/' + _dnx); return; }
+    /* b512: الحلقة الجاية بتبدأ بعدّاد جديد — كانت بتاخد عدّاد اللي قبلها */
+    if (_dnx) { try { blScoreReset(_dnx); } catch (e4) {} goPath('bl/' + _dnx); return; }
     /* b506: «خلّص» في شاشة النتيجة بيرجّع للمهارة مش للرئيسية */
     const _ckc = String(b.dataset.bldcourse || '');
-    if (_ckc) { goPath('course/' + _ckc); return; }
+    if (_ckc) { try { blScoreReset(_did); } catch (e5) {} goPath('course/' + _ckc); return; }
     go('home');
     return;
   }
@@ -1676,7 +1685,8 @@ document.addEventListener('click', (e) => {
     const _el = document.getElementById(boInId(_k));
     const _v = String((_el && _el.value) || '').trim();
     const _st = bookOpenGet(_k) || {};
-    bookOpenSet(_k, Object.assign({}, _st, { said: _v, say: '', ok: null, fail: 0, busy: 0 }));
+    /* b512: scored بيتفضّى بس لما الإجابة تتغيّر — الدوسة التانية على نفس الاختيار ما تتعدّش */
+    bookOpenSet(_k, Object.assign({}, _st, { said: _v, say: '', ok: null, fail: 0, busy: 0, scored: (String(_st.said || '').trim() === String(_v).trim() ? Number(_st.scored) || 0 : 0) }));
     bookOpenJudge(_k);
     return;
   }
@@ -1688,7 +1698,7 @@ document.addEventListener('click', (e) => {
     if (_el) _el.value = String(b.dataset.opt || '');
     if (!b.dataset.grade) return;   /* تمرين كتاب: الاختيار بيتكتب بس، والكوتش هو اللي بيصحح */
     const _st = bookOpenGet(_k) || {};
-    bookOpenSet(_k, Object.assign({}, _st, { said: String(b.dataset.opt || ''), say: '', ok: null, fail: 0, busy: 0 }));
+    bookOpenSet(_k, Object.assign({}, _st, { said: String(b.dataset.opt || ''), say: '', ok: null, fail: 0, busy: 0, scored: (String(_st.said || '').trim() === String(b.dataset.opt || '').trim() ? Number(_st.scored) || 0 : 0) }));
     bookOpenJudge(_k);
     return;
   }
@@ -8861,8 +8871,14 @@ function videoPlayInline(btn) {
     el.className = 'vframe';
     el.src = src;
     el.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    el.setAttribute('allow', 'accelerometer; encrypted-media; gyroscope; picture-in-picture');
+    el.setAttribute('allow', 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture');
     el.allowFullscreen = true;
+    /* b513: الفيديو يبدأ من دوسة واحدة — الـiframe بيتحمّل بـautoplay بعد ما المستخدم داس */
+    try {
+      const u = new URL(el.src, location.href);
+      if (!u.searchParams.has('autoplay')) u.searchParams.set('autoplay', '1');
+      el.src = u.href;
+    } catch (e2) {}
     wrap.appendChild(el);
   }
   /* b504: سبينر لحد ما الفيديو يفتح، ورسالة فشل + لينك «افتح في تاب جديد» لو الـembed نفسه وقع */
@@ -14018,6 +14034,10 @@ function bookOpenJudge(k) {
   const st = bookOpenGet(k) || {};
   const said = String(st.said || '').trim();
   if (!said) { toast('اكتب إجابتك الأول'); return Promise.resolve({ ok: null, empty: 1 }); }
+  /* b512: نفس الإجابة ما تتعدّش مرتين. مسار الخيار ومسار «صحّح» بيكتبوا said في الحالة
+     وبعدها بينادوا bookOpenJudge — فدوسة تانية على نفس الاختيار كانت بتزيد العدّاد.
+     الحارس: لو الإجابة دي اتحسبت خلاص، ارجع من غير أي عدّ. */
+  if (st.scored && String(st.said || '').trim() === said) return Promise.resolve({ ok: st.ok, dup: 1 });
   if (st.busy) return;
   /* b291: الكتاب مطبوع فيه الإجابة → مقارنة محلية، من غير أي نداء موديل. */
   const _ans = String(it.answer == null ? '' : it.answer).trim();
@@ -14037,7 +14057,7 @@ function bookOpenJudge(k) {
         });
       } catch (e) {}
     }
-    bookOpenSet(k, { said: said, ok: _ok, say: _ok ? 'صح' : ('الصح: ' + _ans), busy: 0, fail: 0, local: 1 });
+    bookOpenSet(k, { said: said, ok: _ok, say: _ok ? 'صح' : ('الصح: ' + _ans), busy: 0, fail: 0, local: 1, scored: 1 });
     bookPendDrop(k, said);
     /* b511: تمرين الحلقة بيتحسب في نتيجة الحلقة — كان بيعدّي من غير ما يلمس العدّاد */
     try { blScore(_ok, boQText(it), { right: _ans, said: said }); } catch (e) {}
@@ -14073,7 +14093,7 @@ function bookOpenJudge(k) {
         render();
         return { ok: null, saved: 1 };
       }
-      bookOpenSet(k, { said: said, ok: j && j.ok === true, say: say, busy: 0, fail: 0 });
+      bookOpenSet(k, { said: said, ok: j && j.ok === true, say: say, busy: 0, fail: 0, scored: 1 });
       bookPendDrop(k, said);
       /* b511: نفس الحاجة في مسار الكوتش */
       try { blScore(j && j.ok === true, boQText(it), { right: String(it.answer || ''), said: said }); } catch (e) {}
@@ -14118,7 +14138,7 @@ function bookPendingDrain() {
     const e = list[i] || {};
     const st = bookOpenGet(e.k) || {};
     if (!e.k || st.busy) return step(i + 1);
-    bookOpenSet(e.k, Object.assign({}, st, { said: e.said, say: '', ok: null, fail: 0, busy: 1, saved: 1 }));
+    bookOpenSet(e.k, Object.assign({}, st, { said: e.said, say: '', ok: null, fail: 0, busy: 1, saved: 1, scored: 0 }));
     return Promise.resolve(bookOpenJudge(e.k)).then((r) => {
       if (r && r.ok !== null && r.ok !== undefined) { bookPendDrop(e.k, e.said); done++; }
       try { render(); } catch (x) {}
@@ -14600,11 +14620,12 @@ function screenBookLesson(id, at) {
     const badD = Array.isArray(r.badD) ? r.badD : [];
     const bads = Array.isArray(r.badQ) ? r.badQ : [];
     const pct = tot ? Math.round((okN / tot) * 100) : 0;
+    /* b513: صفوف القايمة بقت معزولة اتجاهيًا زي سطر الفيدباك — النقطة كانت بتقفز لأول السطر */
     const _row = (d, t) => {
       const q = String((d && d.q) || t || '').trim();
       if (!q) return '';
       const right = String((d && d.right) || '').trim();
-      return '<li><span class="bres-q">' + escH(q) + '</span>' + (right ? '<span class="bres-r">الصح: ' + escH(right) + '</span>' : '') + '</li>';
+      return '<li><span class="bres-q">' + mixHtml(q) + '</span>' + (right ? '<span class="bres-r">الصح: ' + mixHtml(right) + '</span>' : '') + '</li>';
     };
     const _list = badD.length ? badD.map((d) => _row(d)).join('') : bads.map((t) => _row(null, t)).join('');
     return `<div class="bres">
@@ -17608,6 +17629,21 @@ function talkGreet(t) {
   return g;
 }
 /* b140: قايمة كلمات الموضوع — مكان واحد للهيدر ولسطر القايمة */
+/* b513: كلمات المحادثة الحرة = رصيدك المتعلم + كل كلمة إنجليزي استخدمتها في رسايلك.
+   العدّاد القديم كان بياخد لقطة وقت الدخول، فماكانش بيتحرك مع الكلام. */
+function talkFreeWords() {
+  try {
+    const seen = {};
+    Object.keys(S.words || {}).forEach((k) => { seen[String(k)] = 1; });
+    ((typeof TALK !== 'undefined' && TALK && TALK.msgs) || []).forEach((m) => {
+      if (!m || m.role !== 'user') return;
+      String(m.content || '').toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).forEach((w) => {
+        if (w && w.length > 1) seen['t:' + w] = 1;
+      });
+    });
+    return Object.keys(seen).length;
+  } catch (e) { return Object.keys(S.words || {}).length; }
+}
 function talkWordsOf(t) {
   const raw = String((t && (t.words || t.en)) || '');
   return raw.split(/[·,،]/).map((x) => x.trim()).filter(Boolean);
@@ -20335,7 +20371,8 @@ function chatSkinHtml(n, c) {
   const sendBtn = `<button class="btn primary" data-talksend="1" aria-label="ابعت الرسالة" style="width:48px;min-width:48px;height:48px;padding:0">${ico('chev', 16)}</button>`;
   /* b511: في المحادثة الحرة العدّاد كان «٠ كلمة» ثابت (الموضوع مالوش كلمات).
      بقى بيقرا من رصيدك الفعلي (S.words) في كل رسمة — نفس مصدر شاشة التقدّم. */
-  const _talkWC = (t && t.free) ? Object.keys(S.words || {}).length : talkWordsOf(t).length;
+  /* b513: العدّاد بيتحسب في كل رسمة من كلماتك + الكلمات اللي استخدمتها فعلاً في المحادثة */
+  const _talkWC = (t && t.free) ? talkFreeWords() : talkWordsOf(t).length;
   const header = (extra) => `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">${back}<div style="flex:1;min-width:0;text-align:right"><div style="font-size:15px;font-weight:800">${(t && t.free) || TALK.from === 'home' ? 'محادثة حرة' : bdi(t.ar)}</div><div class="keepar" style="font-size:14px;color:var(--muted);font-weight:700">${ltr('A1')} · ${arNum(_talkWC)} كلمة${arNumText(talkProgressText(t))}</div></div>${extra || ''}</div>`;
 
   if (n === 1) {
@@ -21363,7 +21400,7 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.798';
+const APP_VER = '5.800';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
 const BUILD_SHA = '__BUILD_SHA__';
@@ -22770,6 +22807,18 @@ setTimeout(function () {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render); else render();
 /* ---------- PWA: تحديث آمن — إشعار، مفيش إعادة تحميل صامتة ---------- */
 if ('serviceWorker' in navigator) {
+  /* b513: تسجيل قديم من مسار تاني (معاينة/ريبو مختلف) كان بيفضل يحاول يحدّث نفسه فيرجّع
+     «sw.js: Not found» في الكونسول كل تحميل. بنشيل أي تسجيل مساره مختلف، ونسجّل بالمسار
+     المطلق للصفحة الحالية صراحةً. */
+  try {
+    const _swUrl = new URL('sw.js', location.href.replace(/[^/]*$/, '')).href;
+    navigator.serviceWorker.getRegistrations().then((rs) => {
+      (rs || []).forEach((r) => {
+        const u = (r.active || r.installing || r.waiting || {}).scriptURL || '';
+        if (u && u !== _swUrl) { try { r.unregister(); } catch (e) {} }
+      });
+    }).catch(() => {});
+  } catch (e) {}
   /* b315: sw.js نفسه كان بيتخزن على CDN جيت هاب، فالمتصفح مايشوفش نسخة جديدة أصلًا.
      updateViaCache:'none' بيجبره يسأل السيرفر في كل مرة. */
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
