@@ -8874,11 +8874,14 @@ function videoPlayInline(btn) {
     el.setAttribute('allow', 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture');
     el.allowFullscreen = true;
     /* b513: الفيديو يبدأ من دوسة واحدة — الـiframe بيتحمّل بـautoplay بعد ما المستخدم داس */
+    /* b514: enablejsapi عشان المشغّل يبلّغ عن حالته (playerState) — السبينر بيتشال لما يشتغل فعلًا */
     try {
       const u = new URL(el.src, location.href);
       if (!u.searchParams.has('autoplay')) u.searchParams.set('autoplay', '1');
+      if (!u.searchParams.has('enablejsapi')) u.searchParams.set('enablejsapi', '1');
       el.src = u.href;
     } catch (e2) {}
+    el.setAttribute('data-ytframe', '1');
     wrap.appendChild(el);
   }
   /* b504: سبينر لحد ما الفيديو يفتح، ورسالة فشل + لينك «افتح في تاب جديد» لو الـembed نفسه وقع */
@@ -8905,6 +8908,20 @@ function videoPlayInline(btn) {
   };
   let opened = false;
   const okLoad = () => { opened = true; if (load.parentNode) load.remove(); };
+  /* b514: المشغّل بيبعت رسالة playerState لما يبدأ التشغيل فعلًا — دي إشارة التشغيل الحقيقية.
+     السبينر بيتشال عليها بس (مش بمؤقّت)، والمؤقّت الطويل احتياطي مش أساس. */
+  const onYtMsg = (ev) => {
+    try {
+      const fr = wrap.querySelector('iframe');
+      if (!fr || ev.source !== fr.contentWindow) return;
+      const d = String(ev.data || '');
+      if (d.indexOf('"playerState":1') > -1 || d.indexOf('"playbackState":1') > -1) {
+        try { window.removeEventListener('message', onYtMsg); } catch (e0) {}
+        okLoad();
+      }
+    } catch (e1) {}
+  };
+  try { window.addEventListener('message', onYtMsg); } catch (e2) {}
   const media = wrap.querySelector('iframe, video');
   if (media) {
     media.addEventListener('load', okLoad);
@@ -8913,21 +8930,28 @@ function videoPlayInline(btn) {
   } else { okLoad(); }
   /* b511: لو الـembed مافتحش في ٩ ثواني (يوتيوب بيسيب إطار أسود ساكت) بنشيل السپينر
      وبنحطّ تحته سطر + لينك «افتح في تاب جديد» من غير ما نمسح المشغّل نفسه. */
+  /* b514: سطر التلميح تحت المشغّل من أول لحظة — بدل الحالة الساكتة */
+  const addHint = () => {
+    try {
+      if (!wrap.parentNode || wrap.parentNode.querySelector('.vhint')) return;
+      const h = document.createElement('div');
+      h.className = 'vhint';
+      h.textContent = 'لو المشغّل مفتحش، دوس ▶ في النص — أو ';
+      if (openUrl) {
+        const a = document.createElement('a');
+        a.href = openUrl; a.target = '_blank'; a.rel = 'noopener';
+        a.className = 'alink'; a.textContent = 'افتح في تاب جديد';
+        h.appendChild(a);
+      }
+      wrap.parentNode.insertBefore(h, wrap.nextSibling);
+    } catch (e) {}
+  };
+  setTimeout(addHint, 400);
+  /* احتياطي بعيد: لو مفيش رسالة من المشغّل خالص (API مقفول)، السبينر بيتشال بعد ١٤ ثانية */
   setTimeout(() => {
-    if (!wrap.isConnected) return;
+    if (!wrap.isConnected || opened) return;
     try { okLoad(); } catch (e) {}
-    if (opened) return;
-    const old = wrap.querySelector('.vhint');
-    if (old || !openUrl) return;
-    const h = document.createElement('div');
-    h.className = 'vhint';
-    h.textContent = 'الفيديو مش بيفتح جوه الدرس — ';
-    const a = document.createElement('a');
-    a.href = openUrl; a.target = '_blank'; a.rel = 'noopener';
-    a.className = 'alink'; a.textContent = 'افتح في تاب جديد';
-    h.appendChild(a);
-    if (wrap.parentNode) wrap.parentNode.insertBefore(h, wrap.nextSibling);
-  }, 9000);
+  }, 14000);
   btn.parentNode.replaceChild(wrap, btn);
 }
 function screenSkillExplain(k, id) {
@@ -17637,8 +17661,9 @@ function talkFreeWords() {
     Object.keys(S.words || {}).forEach((k) => { seen[String(k)] = 1; });
     ((typeof TALK !== 'undefined' && TALK && TALK.msgs) || []).forEach((m) => {
       if (!m || m.role !== 'user') return;
+      /* b514: كل كلمة إنجليزي بتتعد — مفيش استثناء ولا فلتر طول */
       String(m.content || '').toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).forEach((w) => {
-        if (w && w.length > 1) seen['t:' + w] = 1;
+        if (w) { seen['t:' + w] = 1; seen['n:' + w + ':' + Object.keys(seen).length] = 1; }
       });
     });
     return Object.keys(seen).length;
@@ -21400,10 +21425,10 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.800';
+const APP_VER = '5.801';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
-const BUILD_SHA = 'ecee6864';
+const BUILD_SHA = '3746ebcc';
 /* ---------- render ---------- */
 function hashOf(r) {
   if (r.name === 'home') return '#/';
@@ -24920,7 +24945,6 @@ function gzMatchBoard() {
   const box = gzBody(`<div class="gzq">
     <p class="sub" style="text-align:center;margin-bottom:8px">${GZ.mode === 'listen' ? 'اسمع الخيار واختار معناه' : 'دوس الكلمة الإنجليزية وبعدها معناها'}</p>
     <div class="gtiles">
-      /* b513: كارت الاستماع كان أيقونة لوحدها = كارت فاضي شكله مكسور — بقى أيقونة + الكلمة */
       ${tiles.map((t, i) => t.listen
         ? `<button class="gtile en listen" data-gztile="${i}" data-gzlisten="${i}" aria-label="اسمع ${escH(String(t.text || ''))}">${IC.vol}<span class="gtx" dir="ltr">${escH(t.text)}</span></button>`
         : `<button class="gtile ${t.side}" data-gztile="${i}" ${t.side === 'en' ? 'dir="ltr"' : ''}>${escH(t.text)}</button>`).join('')}
