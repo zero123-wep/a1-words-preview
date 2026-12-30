@@ -20745,11 +20745,13 @@ function screenTalk() {
   </div>`;
 
   /* ===== ج · فقاعات زي الواتس: المستخدم يمين والمدرّب شمال، والإدخال تحت ===== */
+  /* b516: التنضيف بيتم وقت العرض كمان — مش وقت بناء الرد بس.
+     الرد الأول في الجلسة بيتبني بمسار تاني فكان بيفلت من التنظيف. */
   const waRow = (m) => m.role === 'user'
     ? `<div style="display:flex;justify-content:flex-start"><div style="background:var(--violet);color:#fff;border-radius:var(--r-row) var(--r-row) 4px var(--r-row);padding:9px 13px;max-width:76%"><span class="en" dir="ltr" style="font-size:14px;font-weight:700">${escH(m.content)}</span></div></div>`
     : `<div style="display:flex;justify-content:flex-end"><div style="background:var(--surface);border:1px solid var(--line);border-radius:var(--r-row) var(--r-row) var(--r-row) 4px;padding:9px 13px;max-width:80%">
-        <span class="en" dir="ltr" style="display:block;font-size:14.5px;font-weight:800">${escH(m.say || m.content || '')}</span>
-        ${m.ask ? `<span class="en" dir="ltr" style="display:block;font-size:13.5px;font-weight:700;margin-top:4px;color:var(--violet)">${escH(m.ask)}</span>` : ''}
+        <span class="en" dir="ltr" style="display:block;font-size:14.5px;font-weight:800">${escH(talkStripGreet(m.say || m.content || ''))}</span>
+        ${(m.ask && !TALK_GREET_RX.test(String(m.ask).trim())) ? `<span class="en" dir="ltr" style="display:block;font-size:13.5px;font-weight:700;margin-top:4px;color:var(--violet)">${escH(talkStripGreet(m.ask))}</span>` : ''}
       </div></div>`;
   return `<div class="screen talkscreen" style="min-height:calc(100vh - 118px);display:flex;flex-direction:column;padding-bottom:calc(var(--navh,75px) + 12px)">
     ${head}
@@ -21452,10 +21454,10 @@ function wpName(i) { return WP_DAYS[wpDate(i).getDay()]; }
 
 
 /* النسخة لازم تتعرّف قبل أول render (كانت بعد الـ render فبتضرب TDZ) */
-const APP_VER = '5.802';
+const APP_VER = '5.803';
 /* b148: مفيش مسح للأسئلة مع الترقية — أسئلة المستخدم تفضل. النسخة تتسجل مع كل مجموعة بدل ما تتمسح. */
 /* بصمة البناء: build.sh بيحط هاش المحتوى مكان العلامة دي وقت البناء */
-const BUILD_SHA = '19f5fa34';
+const BUILD_SHA = '246a9fd8';
 /* ---------- render ---------- */
 function hashOf(r) {
   if (r.name === 'home') return '#/';
@@ -24823,8 +24825,10 @@ function gzStart(k) {
   GZ = { rid: (GZ_SEQ = (GZ_SEQ || 0) + 1), k, pool, i: 0, score: 0, ok: 0, bad: 0, combo: 0, bestCombo: 0, t0: Date.now(), teach: [], teachDone: 0, over: false, mode: mode };
   /* b510: التعليم السريع بنفس كلمات الجولة (نفس الترتيب) مش من بنك تاني */
   /* b511: teachAll = نفس أول ٤ كروت اللوحة، واللوحة بتبدأ بيهم بالحرف */
-  try { GZ.teachAll = (Object.keys(S.words || {}).length < 8) ? gzTeachFrom(GZ.pool) : []; GZ.teach = GZ.teachAll.slice(); } catch (e) { GZ.teachAll = []; GZ.teach = []; }
-  if (GZ.teach.length) { gzTeachStep(); return; }
+  /* b516: قاعدة صاحب المشروع (٢٨ ديسمبر): «الكلمات الجديدة للحفظ — مفيش فاكرها في جلسة
+     تعلّم جديد، بس في المراجعة». بوابة «فهمتها» (٣ ضغطات على كلمات جديدة) قبل اللوحة
+     اتشالت من مسار اللعبة — الجولة بتبدأ على طول. */
+  GZ.teachAll = []; GZ.teach = [];
   gzBegin();
 }
 function gzBegin() {

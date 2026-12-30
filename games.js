@@ -471,8 +471,10 @@ function gzStart(k) {
   GZ = { rid: (GZ_SEQ = (GZ_SEQ || 0) + 1), k, pool, i: 0, score: 0, ok: 0, bad: 0, combo: 0, bestCombo: 0, t0: Date.now(), teach: [], teachDone: 0, over: false, mode: mode };
   /* b510: التعليم السريع بنفس كلمات الجولة (نفس الترتيب) مش من بنك تاني */
   /* b511: teachAll = نفس أول ٤ كروت اللوحة، واللوحة بتبدأ بيهم بالحرف */
-  try { GZ.teachAll = (Object.keys(S.words || {}).length < 8) ? gzTeachFrom(GZ.pool) : []; GZ.teach = GZ.teachAll.slice(); } catch (e) { GZ.teachAll = []; GZ.teach = []; }
-  if (GZ.teach.length) { gzTeachStep(); return; }
+  /* b516: قاعدة صاحب المشروع (٢٨ ديسمبر): «الكلمات الجديدة للحفظ — مفيش فاكرها في جلسة
+     تعلّم جديد، بس في المراجعة». بوابة «فهمتها» (٣ ضغطات على كلمات جديدة) قبل اللوحة
+     اتشالت من مسار اللعبة — الجولة بتبدأ على طول. */
+  GZ.teachAll = []; GZ.teach = [];
   gzBegin();
 }
 function gzBegin() {
